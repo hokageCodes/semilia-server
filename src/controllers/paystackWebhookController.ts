@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Request, Response } from 'express';
 import Order from '../models/Order';
+import Product from '../models/Product';
 import axios from 'axios';
 
 // Paystack Webhook Handler
@@ -23,6 +24,33 @@ export const paystackWebhook = async (req: Request, res: Response) => {
         // Idempotency: Only update if not already paid
         const order = await Order.findOne({ _id: event.data.metadata.orderId });
         if (order && order.paymentStatus !== 'paid') {
+          // Deduct stock for each item (variant-aware)
+          for (const item of order.items) {
+            const product = await Product.findById(item.productId);
+            if (!product) continue;
+            // Deduct from countInStock (global)
+            if (typeof product.countInStock === 'number') {
+              product.countInStock = Math.max(0, product.countInStock - item.quantity);
+            }
+            // Deduct from variant stock if applicable
+            if (item.variant && product.variants && Array.isArray(product.variants)) {
+              for (const variantDef of product.variants) {
+                if (variantDef.options && Array.isArray(variantDef.options)) {
+                  for (const option of variantDef.options) {
+                    // Match by value (e.g., size or color)
+                    if (
+                      (item.variant[variantDef.name] &&
+                        option.value === item.variant[variantDef.name]) &&
+                      typeof option.stock === 'number'
+                    ) {
+                      option.stock = Math.max(0, option.stock - item.quantity);
+                    }
+                  }
+                }
+              }
+            }
+            await product.save();
+          }
           order.paymentStatus = 'paid';
           order.orderStatus = 'confirmed';
           await order.save();

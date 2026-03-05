@@ -49,6 +49,34 @@ export const checkoutOrder = async (req: Request, res: Response) => {
         if (!cart || cart.items.length === 0) {
             return res.status(400).json({ message: 'Cart is empty' });
         }
+        // Check stock for each item (variant-aware)
+        for (const item of cart.items) {
+            const product = item.productId;
+            if (!product || product.status !== 'active') {
+                return res.status(400).json({ message: `Product unavailable: ${item.productId}` });
+            }
+            // Check global stock
+            if (typeof product.countInStock === 'number' && product.countInStock < item.quantity) {
+                return res.status(400).json({ message: `Insufficient stock for ${product.name}` });
+            }
+            // Check variant stock if applicable
+            if (item.variant && product.variants && Array.isArray(product.variants)) {
+                for (const variantDef of product.variants) {
+                    if (variantDef.options && Array.isArray(variantDef.options)) {
+                        for (const option of variantDef.options) {
+                            if (
+                                (item.variant[variantDef.name] &&
+                                    option.value === item.variant[variantDef.name]) &&
+                                typeof option.stock === 'number' &&
+                                option.stock < item.quantity
+                            ) {
+                                return res.status(400).json({ message: `Insufficient stock for ${product.name} (${variantDef.name}: ${option.value})` });
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // Build product snapshot for each item
         const items = cart.items.map(item => ({
             productId: item.productId._id,

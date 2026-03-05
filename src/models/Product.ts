@@ -82,7 +82,12 @@ const ProductSchema: Schema<IProduct> = new Schema({
     variants: [
         {
             name: { type: String, required: true, trim: true },
-            options: [{ type: String, required: true, trim: true }],
+            options: [
+                {
+                    value: { type: String, required: true, trim: true },
+                    stock: { type: Number, default: 0 },
+                }
+            ],
             required: { type: Boolean, default: false },
         },
     ],

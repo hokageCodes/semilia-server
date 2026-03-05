@@ -1,3 +1,6 @@
+import { updateProductStock } from '../controllers/productController';
+// Admin: Update product and variant stock
+router.patch('/:id/stock', authMiddleware, adminMiddleware, updateProductStock);
 import { Router } from 'express';
 import { 
     createProduct, 
