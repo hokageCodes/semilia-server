@@ -14,20 +14,44 @@ export const createProduct = async (req: Request, res: Response) => {
     }
 };
 
-// Get all products
+// Get all products (public listing with filtering, pagination, and variant support)
 export const getAllProducts = async (req: Request, res: Response) => {
     try {
-        const products = await Product.find();
-        res.status(200).json(products);
+        const { page = 1, limit = 20, category, search, minPrice, maxPrice, isFeatured, status } = req.query;
+        const query: any = { };
+        if (category) query['category.main'] = category;
+        if (status) query.status = status;
+        if (isFeatured) query.isFeatured = isFeatured === 'true';
+        if (minPrice) query.price = { ...query.price, $gte: Number(minPrice) };
+        if (maxPrice) query.price = { ...query.price, $lte: Number(maxPrice) };
+        if (search) query.$text = { $search: search };
+
+        const skip = (Number(page) - 1) * Number(limit);
+        const products = await Product.find(query)
+            .skip(skip)
+            .limit(Number(limit))
+            .select('-__v')
+            .lean();
+
+        const total = await Product.countDocuments(query);
+        res.status(200).json({
+            products,
+            page: Number(page),
+            limit: Number(limit),
+            total,
+            totalPages: Math.ceil(total / Number(limit)),
+        });
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving products', error });
     }
 };
 
-// Get a product by ID
+// Get a product by ID (public detail view with variants, images, and reviews)
 export const getProductById = async (req: Request, res: Response) => {
     try {
-        const product = await Product.findById(req.params.id);
+        const product = await Product.findById(req.params.id)
+            .select('-__v')
+            .lean();
         if (!product) {
             return res.status(404).json({ message: 'Product not found' });
         }
