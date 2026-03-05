@@ -1,3 +1,89 @@
+// Admin: Get all orders
+export const getAllOrders = async (req: Request, res: Response) => {
+    try {
+        const orders = await Order.find().sort({ createdAt: -1 });
+        res.status(200).json(orders);
+    } catch (error) {
+        res.status(500).json({ message: 'Error retrieving all orders', error });
+    }
+};
+
+// Admin: Update order status
+export const updateOrderStatus = async (req: Request, res: Response) => {
+    try {
+        const { orderId } = req.params;
+        const { orderStatus, paymentStatus } = req.body;
+        const order = await Order.findById(orderId);
+        if (!order) {
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        if (orderStatus) order.orderStatus = orderStatus;
+        if (paymentStatus) order.paymentStatus = paymentStatus;
+        await order.save();
+        res.status(200).json(order);
+    } catch (error) {
+        res.status(500).json({ message: 'Error updating order', error });
+    }
+};
+
+// Admin: Delete order
+export const deleteOrder = async (req: Request, res: Response) => {
+    try {
+        const { orderId } = req.params;
+        const order = await Order.findByIdAndDelete(orderId);
+        if (!order) {
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        res.status(204).send();
+    } catch (error) {
+        res.status(500).json({ message: 'Error deleting order', error });
+    }
+};
+import Cart from '../models/Cart';
+import Product from '../models/Product';
+// Create order (checkout)
+export const checkoutOrder = async (req: Request, res: Response) => {
+    try {
+        const userId = (req as any).user._id;
+        const cart = await Cart.findOne({ userId }).populate('items.productId');
+        if (!cart || cart.items.length === 0) {
+            return res.status(400).json({ message: 'Cart is empty' });
+        }
+        // Build product snapshot for each item
+        const items = cart.items.map(item => ({
+            productId: item.productId._id,
+            productSnapshot: {
+                name: item.productId.name,
+                price: item.productId.price,
+                images: item.productId.images,
+                variants: item.productId.variants,
+                mainImage: item.productId.mainImage,
+                brand: item.productId.brand,
+                category: item.productId.category,
+            },
+            quantity: item.quantity,
+            price: item.productId.price,
+            variant: item.variant,
+        }));
+        const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+        const order = new Order({
+            userId,
+            items,
+            totalPrice,
+            shippingAddress: req.body.shippingAddress,
+            paymentStatus: 'pending',
+            orderStatus: 'pending',
+            createdBy: userId,
+        });
+        await order.save();
+        // Clear cart after order
+        cart.items = [];
+        await cart.save();
+        res.status(201).json(order);
+    } catch (error) {
+        res.status(500).json({ message: 'Error creating order', error });
+    }
+};
 import { Request, Response } from 'express';
 import Order from '../models/Order';
 import OrderItem from '../models/OrderItem';
@@ -17,10 +103,10 @@ export const createOrder = async (req: Request, res: Response) => {
 
 export const getOrderHistory = async (req: Request, res: Response) => {
     try {
-        const userId = (req as any).user.id; // Assuming user ID is stored in req.user
-        const orders = await getUserOrders(userId);
+        const userId = (req as any).user._id;
+        const orders = await Order.find({ userId }).sort({ createdAt: -1 });
         res.status(200).json(orders);
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving order history', error: error instanceof Error ? error.message : 'Unknown error' });
+        res.status(500).json({ message: 'Error retrieving order history', error });
     }
 };
