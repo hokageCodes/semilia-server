@@ -6,7 +6,12 @@ const saltRounds = 10;
 
 export const registerUser = async (userData: any) => {
     const hashedPassword = await bcrypt.hash(userData.password, saltRounds);
-    const newUser = new User({ ...userData, password: hashedPassword });
+    // Only allow role assignment if explicitly provided and is 'admin' or 'shopOwner', else default to 'user'
+    let role = 'user';
+    if (userData.role && ['admin', 'shopOwner'].includes(userData.role)) {
+        role = userData.role;
+    }
+    const newUser = new User({ ...userData, password: hashedPassword, role });
     return await newUser.save();
 };
 
@@ -19,7 +24,8 @@ export const loginUser = async (email: string, password: string) => {
     if (!isMatch) {
         throw new Error('Invalid credentials');
     }
-    const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET || '', { expiresIn: '1h' });
+    // Include role in JWT payload
+    const token = jwt.sign({ id: user._id, email: user.email, role: user.role }, process.env.JWT_SECRET || '', { expiresIn: '1h' });
     return { token, user };
 };
 
