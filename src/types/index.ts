@@ -1,3 +1,34 @@
+// Shared interfaces for models
+import mongoose from 'mongoose';
+
+export interface IAddress {
+    street: string;
+    city: string;
+    state: string;
+    country: string;
+    zipCode: string;
+    type?: 'shipping' | 'billing';
+}
+
+export interface IVariant {
+    name: string;
+    options: string[];
+    required?: boolean;
+}
+
+export interface IOrderItem {
+    productId: mongoose.Types.ObjectId;
+    productSnapshot?: any;
+    quantity: number;
+    price: number;
+    variant?: {
+        size?: string;
+        color?: string;
+        [key: string]: any;
+    };
+}
+
+// ...existing code...
 export interface User {
     id: string;
     name: string;

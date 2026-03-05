@@ -1,31 +1,48 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
-interface IOrderItem {
-    productId: mongoose.Types.ObjectId;
-    quantity: number;
-    price: number;
-}
+
+
+import { IOrderItem } from '../types';
+
 
 interface IOrder extends Document {
     userId: mongoose.Types.ObjectId;
     items: IOrderItem[];
     totalPrice: number;
-    status: string;
+    shippingAddress: any;
+    paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
+    orderStatus: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+    createdAt?: Date;
+    updatedAt?: Date;
 }
+
 
 const OrderItemSchema: Schema = new Schema({
     productId: { type: Schema.Types.ObjectId, required: true, ref: 'Product' },
+    productSnapshot: { type: Schema.Types.Mixed, required: true },
     quantity: { type: Number, required: true },
-    price: { type: Number, required: true }
-});
+    price: { type: Number, required: true },
+    variant: {
+        size: { type: String },
+        color: { type: String },
+    },
+}, { _id: false });
+
 
 const OrderSchema: Schema = new Schema({
     userId: { type: Schema.Types.ObjectId, required: true, ref: 'User' },
     items: { type: [OrderItemSchema], required: true },
     totalPrice: { type: Number, required: true },
-    status: { type: String, required: true, enum: ['pending', 'completed', 'canceled'], default: 'pending' }
-});
+    shippingAddress: { type: Schema.Types.Mixed, required: true },
+    paymentStatus: { type: String, enum: ['pending', 'paid', 'failed', 'refunded'], default: 'pending' },
+    orderStatus: { type: String, enum: ['pending', 'processing', 'shipped', 'delivered', 'cancelled'], default: 'pending' },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+}, { timestamps: true });
+
+// Indexes for performance
+OrderSchema.index({ userId: 1 });
+OrderSchema.index({ 'items.productId': 1 });
 
 const Order = mongoose.model<IOrder>('Order', OrderSchema);
-
 export default Order;
