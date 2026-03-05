@@ -1,6 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { json, raw } from 'body-parser';
+import { securityMiddleware } from './middleware/security';
 import { MONGODB_URI, PORT } from './config/environment';
 import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
@@ -11,8 +12,9 @@ import paystackRoutes from './routes/paystackRoutes';
 
 const app = express();
 
-// Middleware
-// Use express.json() for all except webhook
+// Security Middleware
+securityMiddleware.forEach(mw => app.use(mw));
+// JSON body parser
 app.use(json());
 
 // Routes
