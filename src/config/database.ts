@@ -1,12 +1,9 @@
 import mongoose from 'mongoose';
-import { MONGO_URI } from './environment';
+import { MONGODB_URI } from './environment';
 
 const connectDB = async () => {
     try {
-        await mongoose.connect(MONGO_URI, {
-            useNewUrlParser: true,
-            useUnifiedTopology: true,
-        });
+        await mongoose.connect(MONGODB_URI, {});
         console.log('MongoDB connected successfully');
     } catch (error) {
         console.error('MongoDB connection failed:', error);

@@ -1,21 +1,18 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { config } from './config/environment';
+import { MONGODB_URI, PORT } from './config/environment';
 import app from './app';
 
 const server = express();
 
 const startServer = async () => {
     try {
-        await mongoose.connect(config.MONGODB_URI, {
-            useNewUrlParser: true,
-            useUnifiedTopology: true,
-        });
+        await mongoose.connect(MONGODB_URI, {});
         console.log('Connected to MongoDB');
 
-        const PORT = config.PORT || 5000;
-        server.listen(PORT, () => {
-            console.log(`Server is running on http://localhost:${PORT}`);
+        const port = PORT || 5000;
+        server.listen(port, () => {
+            console.log(`Server is running on http://localhost:${port}`);
         });
     } catch (error) {
         console.error('Error connecting to MongoDB:', error);

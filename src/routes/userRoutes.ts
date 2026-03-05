@@ -1,16 +1,16 @@
 import { Router } from 'express';
 import { getUserProfile, updateUserProfile, deleteUser } from '../controllers/userController';
-import { authenticate } from '../middleware/authMiddleware';
+import { authMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
 
 // Get user profile
-router.get('/profile', authenticate, getUserProfile);
+router.get('/profile', authMiddleware, getUserProfile);
 
 // Update user profile
-router.put('/profile', authenticate, updateUserProfile);
+router.put('/profile', authMiddleware, updateUserProfile);
 
 // Delete user account
-router.delete('/account', authenticate, deleteUser);
+router.delete('/account', authMiddleware, deleteUser);
 
 export default router;

@@ -1,7 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { json } from 'body-parser';
-import { config } from './config/environment';
+import { MONGODB_URI, PORT } from './config/environment';
 import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
 import productRoutes from './routes/productRoutes';
@@ -23,10 +23,7 @@ app.use('/api/orders', orderRoutes);
 app.use(errorHandler);
 
 // Database connection
-mongoose.connect(config.database.uri, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-})
+mongoose.connect(MONGODB_URI, {})
 .then(() => {
     console.log('Connected to MongoDB');
 })
