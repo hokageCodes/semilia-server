@@ -13,22 +13,25 @@ import { authMiddleware, adminMiddleware } from '../middleware/authMiddleware';
 import { validateProduct } from '../utils/validators';
 import { upload, uploadToCloudinary } from '../middleware/imageUpload';
 // Image upload endpoints (admin/shop owner only)
+// Secure, validated, optimized single image upload
 router.post('/upload-image', authMiddleware, adminMiddleware, upload.single('image'), uploadToCloudinary, (req, res) => {
     res.json({ url: (req as any).cloudinaryUrl, public_id: (req as any).cloudinaryPublicId });
 });
 
+// Secure, validated, optimized multiple image upload
 router.post('/upload-images', authMiddleware, adminMiddleware, upload.array('images', 5), async (req, res, next) => {
     if (!req.files || !(req.files instanceof Array)) {
         return res.status(400).json({ message: 'No files uploaded' });
     }
     const results: any[] = [];
     const { files } = req as any;
-    const { uploadToCloudinary } = require('../middleware/imageUpload');
     for (const file of files) {
         await new Promise((resolve, reject) => {
-            uploadToCloudinary({ ...req, file }, res, (err: any) => {
+            // Use uploadToCloudinary for each file
+            const fakeReq = { ...req, file };
+            uploadToCloudinary(fakeReq as any, res, (err: any) => {
                 if (err) return reject(err);
-                results.push({ url: (req as any).cloudinaryUrl, public_id: (req as any).cloudinaryPublicId });
+                results.push({ url: (fakeReq as any).cloudinaryUrl, public_id: (fakeReq as any).cloudinaryPublicId });
                 resolve(null);
             });
         });
