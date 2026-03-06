@@ -12,6 +12,8 @@ interface IOrder extends Document {
     shippingAddress: any;
     paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
     orderStatus: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
+    coupon?: mongoose.Types.ObjectId;
+    discount?: number;
     createdAt?: Date;
     updatedAt?: Date;
 }
@@ -36,6 +38,8 @@ const OrderSchema: Schema = new Schema({
     shippingAddress: { type: Schema.Types.Mixed, required: true },
     paymentStatus: { type: String, enum: ['pending', 'paid', 'failed', 'refunded'], default: 'pending' },
     orderStatus: { type: String, enum: ['pending', 'processing', 'shipped', 'delivered', 'cancelled'], default: 'pending' },
+    coupon: { type: Schema.Types.ObjectId, ref: 'Coupon' },
+    discount: { type: Number },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });

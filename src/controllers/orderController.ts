@@ -41,6 +41,8 @@ export const deleteOrder = async (req: Request, res: Response) => {
 };
 import Cart from '../models/Cart';
 import Product from '../models/Product';
+import Coupon from '../models/Coupon';
+import { markCouponUsed } from './couponController';
 // Create order (checkout)
 export const checkoutOrder = async (req: Request, res: Response) => {
     try {
@@ -93,7 +95,39 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             price: item.productId.price,
             variant: item.variant,
         }));
-        const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+        let totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+        // Coupon logic
+        let appliedCoupon = null;
+        let discount = 0;
+        if (req.body.couponCode) {
+            const coupon = await Coupon.findOne({ code: req.body.couponCode.toUpperCase(), isActive: true });
+            if (!coupon) {
+                return res.status(400).json({ message: 'Invalid or inactive coupon code' });
+            }
+            if (coupon.expiry < new Date()) {
+                return res.status(400).json({ message: 'Coupon expired' });
+            }
+            if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
+                return res.status(400).json({ message: 'Coupon usage limit reached' });
+            }
+            if (coupon.minOrder && totalPrice < coupon.minOrder) {
+                return res.status(400).json({ message: `Minimum order for this coupon is ${coupon.minOrder}` });
+            }
+            if (coupon.usedBy.includes(userId)) {
+                return res.status(400).json({ message: 'You have already used this coupon' });
+            }
+            // Calculate discount
+            if (coupon.type === 'percent') {
+                discount = (coupon.value / 100) * totalPrice;
+            } else {
+                discount = coupon.value;
+            }
+            if (discount > totalPrice) discount = totalPrice;
+            totalPrice = totalPrice - discount;
+            appliedCoupon = coupon._id;
+        }
+
         const order = new Order({
             userId,
             items,
@@ -102,8 +136,14 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             paymentStatus: 'pending',
             orderStatus: 'pending',
             createdBy: userId,
+            coupon: appliedCoupon,
+            discount,
         });
         await order.save();
+        // Mark coupon as used if applied
+        if (appliedCoupon) {
+            await markCouponUsed(appliedCoupon, userId);
+        }
         // Clear cart after order
         cart.items = [];
         await cart.save();

@@ -1,17 +1,22 @@
-import { updateProductStock } from '../controllers/productController';
-// Admin: Update product and variant stock
-router.patch('/:id/stock', authMiddleware, adminMiddleware, updateProductStock);
 import { Router } from 'express';
 import { 
     createProduct, 
     getProductById, 
     updateProduct, 
     deleteProduct, 
-    getAllProducts 
+    getAllProducts, 
+    updateProductStock 
 } from '../controllers/productController';
 import { authMiddleware, adminMiddleware } from '../middleware/authMiddleware';
 import { validateProduct } from '../utils/validators';
 import { upload, uploadToCloudinary } from '../middleware/imageUpload';
+import { createReview, getProductReviews, deleteReview } from '../controllers/reviewController';
+
+const router = Router();
+
+// Admin: Update product and variant stock
+router.patch('/:id/stock', authMiddleware, adminMiddleware, updateProductStock);
+
 // Image upload endpoints (admin/shop owner only)
 // Secure, validated, optimized single image upload
 router.post('/upload-image', authMiddleware, adminMiddleware, upload.single('image'), uploadToCloudinary, (req, res) => {
@@ -20,11 +25,11 @@ router.post('/upload-image', authMiddleware, adminMiddleware, upload.single('ima
 
 // Secure, validated, optimized multiple image upload
 router.post('/upload-images', authMiddleware, adminMiddleware, upload.array('images', 5), async (req, res, next) => {
-    if (!req.files || !(req.files instanceof Array)) {
+    const files = (req as any).files;
+    if (!files || !Array.isArray(files)) {
         return res.status(400).json({ message: 'No files uploaded' });
     }
     const results: any[] = [];
-    const { files } = req as any;
     for (const file of files) {
         await new Promise((resolve, reject) => {
             // Use uploadToCloudinary for each file
@@ -39,7 +44,10 @@ router.post('/upload-images', authMiddleware, adminMiddleware, upload.array('ima
     res.json({ images: results });
 });
 
-const router = Router();
+// Product reviews
+router.post('/:id/reviews', authMiddleware, createReview);
+router.get('/:id/reviews', getProductReviews);
+router.delete('/:id/reviews/:reviewId', authMiddleware, deleteReview);
 
 // Admin/shop owner only CRUD
 router.post('/', authMiddleware, adminMiddleware, validateProduct, createProduct);

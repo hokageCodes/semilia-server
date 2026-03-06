@@ -46,7 +46,7 @@ export interface IProduct extends Document {
     createdBy?: mongoose.Types.ObjectId;
     mainImage?: string;
     images: IImage[];
-    reviews: IReview[];
+    reviews: mongoose.Types.ObjectId[];
     createdAt?: Date;
     updatedAt?: Date;
     isInStock(quantity?: number): boolean;
@@ -105,15 +105,7 @@ const ProductSchema: Schema<IProduct> = new Schema({
             public_id: { type: String, required: true },
         },
     ],
-    reviews: [
-        {
-            user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-            name: { type: String },
-            rating: { type: Number, required: true },
-            comment: { type: String },
-            createdAt: { type: Date, default: Date.now },
-        },
-    ],
+    reviews: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Review' }],
 }, { timestamps: true });
 
 // Indexes
