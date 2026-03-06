@@ -48,23 +48,29 @@ export const createProduct = async (req: Request, res: Response) => {
 // Get all products (public listing with filtering, pagination, and variant support)
 export const getAllProducts = async (req: Request, res: Response) => {
     try {
-        const { page = 1, limit = 20, category, search, minPrice, maxPrice, isFeatured, status } = req.query;
-        const query: any = { };
-        if (category) query['category.main'] = category;
-        if (status) query.status = status;
-        if (isFeatured) query.isFeatured = isFeatured === 'true';
-        if (minPrice) query.price = { ...query.price, $gte: Number(minPrice) };
-        if (maxPrice) query.price = { ...query.price, $lte: Number(maxPrice) };
-        if (search) query.$text = { $search: search };
+        const { page = 1, limit = 20, category, search, minPrice, maxPrice, isFeatured, status, sortBy, sortOrder } = req.query;
+        const match: any = {};
+        if (category) match['category.main'] = category;
+        if (status) match.status = status;
+        if (isFeatured) match.isFeatured = isFeatured === 'true';
+        if (minPrice) match.price = { ...match.price, $gte: Number(minPrice) };
+        if (maxPrice) match.price = { ...match.price, $lte: Number(maxPrice) };
+        if (search) match.$text = { $search: search };
 
         const skip = (Number(page) - 1) * Number(limit);
-        const products = await Product.find(query)
-            .skip(skip)
-            .limit(Number(limit))
-            .select('-__v')
-            .lean();
+        const sort: any = {};
+        if (sortBy) sort[sortBy as string] = sortOrder === 'asc' ? 1 : -1;
+        else sort.createdAt = -1;
 
-        const total = await Product.countDocuments(query);
+        const pipeline: any[] = [
+            { $match: match },
+            { $sort: sort },
+            { $skip: skip },
+            { $limit: Number(limit) },
+            { $project: { __v: 0 } },
+        ];
+        const products = await Product.aggregate(pipeline);
+        const total = await Product.countDocuments(match);
         res.status(200).json({
             products,
             page: Number(page),
