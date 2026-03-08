@@ -3,6 +3,7 @@ import Order from '../models/Order';
 import Cart from '../models/Cart';
 import Coupon from '../models/Coupon';
 import { markCouponUsed } from './couponController';
+import { getDeliveryFee, isValidDeliveryMode, DELIVERY_OPTIONS } from '../config/delivery';
 
 // Admin: Get all orders with pagination + filters
 export const getAllOrders = async (req: Request, res: Response) => {
@@ -34,11 +35,16 @@ export const getAllOrders = async (req: Request, res: Response) => {
 export const updateOrderStatus = async (req: Request, res: Response) => {
     try {
         const { orderId } = req.params;
-        const { orderStatus, paymentStatus } = req.body;
+        const { orderStatus, paymentStatus, shippingFee } = req.body;
         const order = await Order.findById(orderId);
         if (!order) return res.status(404).json({ message: 'Order not found' });
         if (orderStatus) order.orderStatus = orderStatus;
         if (paymentStatus) order.paymentStatus = paymentStatus;
+        if (shippingFee !== undefined && typeof shippingFee === 'number') {
+            order.shippingFee = shippingFee;
+            order.totalPrice = order.totalPrice + shippingFee; // add on top of items total
+            order.shippingFeePending = false;
+        }
         await order.save();
         res.status(200).json(order);
     } catch (error) {
@@ -88,6 +94,14 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             price: item.productId.price,
             variant: item.variant,
         }));
+        // Delivery fee — calculated server-side, never trusted from client
+        const deliveryMode = req.body.deliveryMode as string;
+        if (!deliveryMode || !isValidDeliveryMode(deliveryMode)) {
+            return res.status(400).json({ message: 'Please select a delivery option' });
+        }
+        const shippingFee = getDeliveryFee(deliveryMode);
+        const shippingFeePending = DELIVERY_OPTIONS[deliveryMode].international;
+
         let totalPrice = items.reduce((sum: number, item: any) => sum + item.price * item.quantity, 0);
         let appliedCoupon = null;
         let discount = 0;
@@ -101,6 +115,9 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             totalPrice = totalPrice - discount;
             appliedCoupon = coupon._id;
         }
+        // Add shipping fee after coupon discount
+        totalPrice = totalPrice + shippingFee;
+
         const order = new Order({
             userId,
             items,
@@ -111,6 +128,9 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             createdBy: userId,
             coupon: appliedCoupon,
             discount,
+            deliveryMode,
+            shippingFee,
+            shippingFeePending,
         });
         await order.save();
         if (appliedCoupon) await markCouponUsed(appliedCoupon, userId);

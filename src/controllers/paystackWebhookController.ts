@@ -7,13 +7,14 @@ import axios from 'axios';
 // Paystack Webhook Handler
 export const paystackWebhook = async (req: Request, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY as string;
+  // req.body is a raw Buffer (express.raw middleware) — hash it directly
   const hash = crypto.createHmac('sha512', secret)
-    .update(JSON.stringify(req.body))
+    .update(req.body)
     .digest('hex');
   if (hash !== req.headers['x-paystack-signature']) {
     return res.status(401).json({ message: 'Invalid signature' });
   }
-  const event = req.body;
+  const event = JSON.parse(req.body.toString());
   if (event.event === 'charge.success') {
     const reference = event.data.reference;
     // Verify transaction with Paystack
@@ -52,7 +53,7 @@ export const paystackWebhook = async (req: Request, res: Response) => {
             await product.save();
           }
           order.paymentStatus = 'paid';
-          order.orderStatus = 'confirmed';
+          order.orderStatus = 'processing';
           await order.save();
         }
       }
