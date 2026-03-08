@@ -25,6 +25,16 @@ app.options('*', cors(corsOptions));
 // JSON body parser
 app.use(json());
 
+// Health check
+app.get(`/api/health`, (_req, res) => {
+  res.json({
+    status: `ok`,
+    timestamp: new Date().toISOString(),
+    env: process.env.NODE_ENV ?? `development`,
+    db: mongoose.connection.readyState === 1 ? `connected` : `disconnected`,
+  });
+});
+
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
