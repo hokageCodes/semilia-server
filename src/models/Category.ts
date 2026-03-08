@@ -6,6 +6,8 @@ export interface ICategory extends Document {
   parent?: mongoose.Types.ObjectId;
   image?: string;
   isActive: boolean;
+  createdBy?: mongoose.Types.ObjectId;
+  updatedBy?: mongoose.Types.ObjectId;
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -40,7 +40,7 @@ const UserSchema: Schema = new Schema({
             }
         ],
         default: [],
-        validate: [arr => arr.length <= 5, 'Maximum 5 addresses allowed'],
+        validate: [(arr: any[]) => arr.length <= 5, 'Maximum 5 addresses allowed'],
     },
 }, { timestamps: true });
 

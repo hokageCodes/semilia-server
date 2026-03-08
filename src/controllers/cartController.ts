@@ -94,3 +94,18 @@ export const addToCart = async (req: Request, res: Response) => {
     res.status(500).json({ message: 'Error adding to cart', error });
   }
 };
+
+// Clear all items from user's cart
+export const clearCart = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user._id;
+    const cart = await Cart.findOne({ userId });
+    if (cart) {
+      cart.items = [];
+      await cart.save();
+    }
+    res.status(200).json({ message: 'Cart cleared' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error clearing cart', error });
+  }
+};

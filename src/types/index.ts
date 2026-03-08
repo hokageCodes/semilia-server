@@ -10,9 +10,14 @@ export interface IAddress {
     type?: 'shipping' | 'billing';
 }
 
+export interface IVariantOption {
+    value: string;
+    stock?: number;
+}
+
 export interface IVariant {
     name: string;
-    options: string[];
+    options: IVariantOption[];
     required?: boolean;
 }
 

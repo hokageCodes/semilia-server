@@ -44,6 +44,7 @@ export interface IProduct extends Document {
     purchaseCount?: number;
     tags?: string[];
     createdBy?: mongoose.Types.ObjectId;
+    updatedBy?: mongoose.Types.ObjectId;
     mainImage?: string;
     images: IImage[];
     reviews: mongoose.Types.ObjectId[];
@@ -54,7 +55,7 @@ export interface IProduct extends Document {
 
 const ProductSchema: Schema<IProduct> = new Schema({
     name: { type: String, required: true, trim: true },
-    description: { type: String, required: true },
+    description: { type: String, default: '' },
     brand: { type: String },
     category: {
         main: { type: String, enum: ['Women', 'Men', 'Accessories', 'Kids'], required: true },
@@ -122,9 +123,9 @@ ProductSchema.index({ viewCount: -1 });
 ProductSchema.index({ purchaseCount: -1 });
 
 // Pre-save middleware
-ProductSchema.pre<IProduct>('save', function (next) {
+ProductSchema.pre('save', function () {
     if (this.images && this.images.length > 0 && !this.mainImage) {
-        this.mainImage = this.images[0].url;
+        this.mainImage = (this.images[0] as any).url;
     }
     if (this.isModified('name') && !this.slug) {
         this.slug = this.name
@@ -137,7 +138,6 @@ ProductSchema.pre<IProduct>('save', function (next) {
     if (this.originalPrice && this.originalPrice > this.price) {
         this.discount = Math.round(((this.originalPrice - this.price) / this.originalPrice) * 100);
     }
-    next();
 });
 
 ProductSchema.methods.isInStock = function (quantity = 1) {
@@ -145,33 +145,4 @@ ProductSchema.methods.isInStock = function (quantity = 1) {
 };
 
 const Product = mongoose.model<IProduct>('Product', ProductSchema);
-export default Product;
-import mongoose, { Schema, Document } from 'mongoose';
-
-interface IProduct extends Document {
-    name: string;
-    description: string;
-    price: number;
-    variants: string[];
-    images: string[];
-    stock: number;
-    category: string;
-    createdAt: Date;
-    updatedAt: Date;
-}
-
-const ProductSchema: Schema = new Schema({
-    name: { type: String, required: true },
-    description: { type: String, required: true },
-    price: { type: Number, required: true },
-    variants: { type: [String], default: [] },
-    images: { type: [String], default: [] },
-    stock: { type: Number, required: true, default: 0 },
-    category: { type: String, required: true },
-}, {
-    timestamps: true,
-});
-
-const Product = mongoose.model<IProduct>('Product', ProductSchema);
-
 export default Product;

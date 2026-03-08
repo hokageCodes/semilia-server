@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { register, login } from '../controllers/authController';
 import { authMiddleware } from '../middleware/authMiddleware';
+import { authRateLimit } from '../middleware/security';
 
 const router = Router();
 
-
-// Registration and login
-router.post('/register', register);
-router.post('/login', login);
+// Registration and login (rate-limited)
+router.post('/register', authRateLimit, register);
+router.post('/login', authRateLimit, login);
 
 // Authenticated user info
 router.get('/me', authMiddleware, (req, res) => {
@@ -15,7 +15,7 @@ router.get('/me', authMiddleware, (req, res) => {
 });
 
 // Logout (client should just delete token, but endpoint for completeness)
-router.post('/logout', authMiddleware, (req, res) => {
+router.post('/logout', authMiddleware, (_req, res) => {
 	// No server-side session to destroy for JWT, but can be extended for blacklisting
 	res.json({ message: 'Logged out successfully' });
 });

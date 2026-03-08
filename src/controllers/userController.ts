@@ -1,43 +1,113 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 import * as userService from '../services/userService';
+import bcrypt from 'bcryptjs';
 
+// User: Get own profile
 export const getUserProfile = async (req: Request, res: Response) => {
     try {
-        const userId = req.params.id;
-        const user = await userService.getUserById(userId);
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
+        const userId = (req as any).user._id;
+        const user = await User.findById(userId).select('-password');
+        if (!user) return res.status(404).json({ message: 'User not found' });
         res.status(200).json(user);
     } catch (error) {
-        res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+        res.status(500).json({ message: 'Server error', error });
     }
 };
 
+// User: Update own profile
 export const updateUserProfile = async (req: Request, res: Response) => {
     try {
-        const userId = req.params.id;
-        const updatedData = req.body;
-        const updatedUser = await userService.updateUser(userId, updatedData);
-        if (!updatedUser) {
-            return res.status(404).json({ message: 'User not found' });
-        }
-        res.status(200).json(updatedUser);
+        const userId = (req as any).user._id;
+        const { name, email, password } = req.body;
+        const update: any = {};
+        if (name) update.name = name;
+        if (email) update.email = email;
+        if (password) update.password = await bcrypt.hash(password, 12);
+        const updated = await User.findByIdAndUpdate(userId, update, { new: true }).select('-password');
+        if (!updated) return res.status(404).json({ message: 'User not found' });
+        res.status(200).json(updated);
     } catch (error) {
-        res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+        res.status(500).json({ message: 'Server error', error });
     }
 };
 
+// User: Delete own account
 export const deleteUser = async (req: Request, res: Response) => {
     try {
-        const userId = req.params.id;
-        const result = await userService.deleteUser(userId);
-        if (!result) {
-            return res.status(404).json({ message: 'User not found' });
-        }
+        const userId = (req as any).user._id;
+        const result = await User.findByIdAndDelete(userId);
+        if (!result) return res.status(404).json({ message: 'User not found' });
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+
+// Admin: List all customers (non-admin users) with pagination + search
+export const getAllCustomers = async (req: Request, res: Response) => {
+    try {
+        const { page = 1, limit = 20, search, role } = req.query;
+        const match: any = {};
+        if (role) {
+            match.role = role;
+        }
+        if (search) {
+            const re = new RegExp(String(search), 'i');
+            match.$or = [{ name: re }, { email: re }];
+        }
+        const skip = (Number(page) - 1) * Number(limit);
+        const [customers, total] = await Promise.all([
+            User.find(match).select('-password').sort({ createdAt: -1 }).skip(skip).limit(Number(limit)).lean(),
+            User.countDocuments(match),
+        ]);
+        res.status(200).json({
+            customers,
+            page: Number(page),
+            limit: Number(limit),
+            total,
+            totalPages: Math.ceil(total / Number(limit)),
+        });
+    } catch (error) {
+        res.status(500).json({ message: 'Error retrieving customers', error });
+    }
+};
+
+// Admin: Get single user by ID
+export const getCustomerById = async (req: Request, res: Response) => {
+    try {
+        const user = await User.findById(req.params.id).select('-password').lean();
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        res.status(200).json(user);
+    } catch (error) {
+        res.status(500).json({ message: 'Error retrieving user', error });
+    }
+};
+
+// Admin: Update any user (name, email, role)
+export const updateCustomer = async (req: Request, res: Response) => {
+    try {
+        const { name, email, role, password } = req.body;
+        const update: any = {};
+        if (name) update.name = name;
+        if (email) update.email = email;
+        if (role) update.role = role;
+        if (password) update.password = await bcrypt.hash(password, 12);
+        const updated = await User.findByIdAndUpdate(req.params.id, update, { new: true }).select('-password');
+        if (!updated) return res.status(404).json({ message: 'User not found' });
+        res.status(200).json(updated);
+    } catch (error) {
+        res.status(500).json({ message: 'Error updating user', error });
+    }
+};
+
+// Admin: Delete any user
+export const deleteCustomer = async (req: Request, res: Response) => {
+    try {
+        const user = await User.findByIdAndDelete(req.params.id);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        res.status(204).send();
+    } catch (error) {
+        res.status(500).json({ message: 'Error deleting user', error });
     }
 };

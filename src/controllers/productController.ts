@@ -1,3 +1,6 @@
+import { Request, Response } from 'express';
+import Product from '../models/Product';
+
 // Admin: Update product and variant stock
 export const updateProductStock = async (req: Request, res: Response) => {
     try {
@@ -29,14 +32,11 @@ export const updateProductStock = async (req: Request, res: Response) => {
         res.status(500).json({ message: 'Error updating stock', error });
     }
 };
-import { Request, Response } from 'express';
-import Product from '../models/Product';
-import { Product as ProductType } from '../types/index';
 
 // Create a new product
 export const createProduct = async (req: Request, res: Response) => {
     try {
-        const productData: ProductType = req.body;
+        const productData = req.body;
         const newProduct = new Product(productData);
         await newProduct.save();
         res.status(201).json(newProduct);

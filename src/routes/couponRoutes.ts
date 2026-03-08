@@ -5,7 +5,7 @@ import {
   deleteCoupon,
   validateCoupon
 } from '../controllers/couponController';
-import { authenticate, authorizeAdmin } from '../middleware/authMiddleware';
+import { authMiddleware as authenticate, adminMiddleware as authorizeAdmin } from '../middleware/authMiddleware';
 
 const router = express.Router();
 

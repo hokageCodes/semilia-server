@@ -1,34 +1,48 @@
 import User from '../models/User';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { CustomError } from '../utils/CustomError';
 
-const saltRounds = 10;
+const SALT_ROUNDS = 10;
+const TOKEN_EXPIRY = '7d';
 
-export const registerUser = async (userData: any) => {
-    const hashedPassword = await bcrypt.hash(userData.password, saltRounds);
-    // Only allow role assignment if explicitly provided and is 'admin' or 'shopOwner', else default to 'user'
-    let role = 'user';
-    if (userData.role && ['admin', 'shopOwner'].includes(userData.role)) {
-        role = userData.role;
-    }
+export const registerUser = async (userData: {
+    name: string;
+    email: string;
+    password: string;
+    role?: string;
+}) => {
+    const hashedPassword = await bcrypt.hash(userData.password, SALT_ROUNDS);
+    // Only allow trusted role assignment — public registration always gets 'user'
+    const role = 'user';
     const newUser = new User({ ...userData, password: hashedPassword, role });
-    return await newUser.save();
+    return await newUser.save(); // Mongoose throws E11000 on duplicate email — caught by errorHandler
 };
 
 export const loginUser = async (email: string, password: string) => {
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select('+password');
     if (!user) {
-        throw new Error('User not found');
+        // Generic message to avoid email enumeration
+        throw new CustomError('Invalid email or password', 401);
     }
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-        throw new Error('Invalid credentials');
+        throw new CustomError('Invalid email or password', 401);
     }
-    // Include role in JWT payload
-    const token = jwt.sign({ id: user._id, email: user.email, role: user.role }, process.env.JWT_SECRET || '', { expiresIn: '1h' });
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+        throw new CustomError('Server configuration error', 500);
+    }
+    const token = jwt.sign(
+        { id: user._id, email: user.email, role: user.role },
+        secret,
+        { expiresIn: TOKEN_EXPIRY },
+    );
     return { token, user };
 };
 
 export const verifyToken = (token: string) => {
-    return jwt.verify(token, process.env.JWT_SECRET || '');
+    const secret = process.env.JWT_SECRET;
+    if (!secret) throw new CustomError('Server configuration error', 500);
+    return jwt.verify(token, secret);
 };

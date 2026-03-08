@@ -1,16 +1,26 @@
 import { Router } from 'express';
-import { getUserProfile, updateUserProfile, deleteUser } from '../controllers/userController';
-import { authMiddleware } from '../middleware/authMiddleware';
+import {
+    getUserProfile,
+    updateUserProfile,
+    deleteUser,
+    getAllCustomers,
+    getCustomerById,
+    updateCustomer,
+    deleteCustomer,
+} from '../controllers/userController';
+import { authMiddleware, adminMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
 
-// Get user profile
+// Admin: Customer CRUD
+router.get('/admin/all', authMiddleware, adminMiddleware, getAllCustomers);
+router.get('/admin/:id', authMiddleware, adminMiddleware, getCustomerById);
+router.put('/admin/:id', authMiddleware, adminMiddleware, updateCustomer);
+router.delete('/admin/:id', authMiddleware, adminMiddleware, deleteCustomer);
+
+// User: Own profile
 router.get('/profile', authMiddleware, getUserProfile);
-
-// Update user profile
 router.put('/profile', authMiddleware, updateUserProfile);
-
-// Delete user account
 router.delete('/account', authMiddleware, deleteUser);
 
 export default router;

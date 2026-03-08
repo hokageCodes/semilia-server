@@ -14,12 +14,27 @@ export const userLoginSchema = z.object({
 export const productSchema = z.object({
   name: z.string().min(1, 'Product name is required'),
   description: z.string().optional(),
+  brand: z.string().optional(),
   price: z.number().positive('Price must be a positive number'),
-  stock: z.number().int().nonnegative('Stock must be a non-negative integer'),
-  images: z.array(z.string().url('Invalid image URL')).optional(),
+  originalPrice: z.number().optional(),
+  countInStock: z.number().int().nonnegative('Stock must be a non-negative integer'),
+  category: z.object({
+    main: z.enum(['Women', 'Men', 'Accessories', 'Kids']),
+    sub: z.string().min(1, 'Sub-category is required'),
+  }),
+  status: z.enum(['active', 'inactive', 'draft', 'archived']).optional(),
+  isFeatured: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  images: z.array(z.object({
+    url: z.string(),
+    public_id: z.string(),
+  })).optional(),
   variants: z.array(z.object({
     name: z.string().min(1, 'Variant name is required'),
-    options: z.array(z.string().min(1, 'Variant option is required')).min(1, 'At least one option required'),
+    options: z.array(z.object({
+      value: z.string().min(1),
+      stock: z.number().optional(),
+    })).min(1, 'At least one option required'),
     required: z.boolean().optional(),
   })).optional(),
 });
@@ -29,7 +44,7 @@ import { Request, Response, NextFunction } from 'express';
 export const validateProduct = (req: Request, res: Response, next: NextFunction) => {
   const parsed = productSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ message: parsed.error.errors.map(e => e.message).join(', ') });
+    return res.status(400).json({ message: parsed.error.issues.map(e => e.message).join(', ') });
   }
   req.body = parsed.data;
   next();
