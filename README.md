@@ -2,7 +2,7 @@
 
 SEMILIA is a modern e-commerce platform dedicated to showcasing and selling African fashion. This project is built using Node.js and MongoDB, providing a robust backend architecture to support user management, product handling, order processing, and secure authentication.
 
-## Features
+## Featuress
 
 - **User Management**: 
   - User registration and login
