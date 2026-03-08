@@ -5,7 +5,7 @@ import mongoSanitize from 'express-mongo-sanitize';
 
 const allowedOrigins = [
   'http://localhost:3000',
-  process.env.FRONTEND_URL,
+  process.env.FRONTEND_URL?.replace(/\/+$/, ''), // strip trailing slash — browsers never include it in Origin header
 ].filter(Boolean) as string[];
 
 export const corsOptions = {

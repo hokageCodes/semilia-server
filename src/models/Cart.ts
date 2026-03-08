@@ -25,8 +25,6 @@ const CartSchema = new Schema<ICart>({
   items: { type: [CartItemSchema], default: [] },
 }, { timestamps: true });
 
-// Index for userId
-CartSchema.index({ userId: 1 });
 
 const Cart = mongoose.model<ICart>('Cart', CartSchema);
 export default Cart;
