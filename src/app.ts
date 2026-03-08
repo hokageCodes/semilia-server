@@ -1,11 +1,10 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
-import { json } from 'body-parser';
 import { securityMiddleware, corsOptions } from './middleware/security';
+import { connectDB } from './lib/mongodb';
 import wishlistRoutes from './routes/wishlistRoutes';
 import couponRoutes from './routes/couponRoutes';
-import { MONGODB_URI } from './config/environment';
 import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
 import productRoutes from './routes/productRoutes';
@@ -23,15 +22,25 @@ securityMiddleware.forEach(mw => app.use(mw));
 // Handle CORS preflight for all routes
 app.options('*', cors(corsOptions));
 // JSON body parser
-app.use(json());
+app.use(express.json());
+
+// Ensure DB is connected before every request (safe for serverless cold starts)
+app.use(async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    res.status(503).json({ message: 'Database unavailable', error: err });
+  }
+});
 
 // Health check
-app.get(`/api/health`, (_req, res) => {
+app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
-    status: `ok`,
+    status: 'ok',
     timestamp: new Date().toISOString(),
-    env: process.env.NODE_ENV ?? `development`,
-    db: mongoose.connection.readyState === 1 ? `connected` : `disconnected`,
+    env: process.env.NODE_ENV ?? 'development',
+    db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
   });
 });
 
@@ -49,14 +58,5 @@ app.use('/api/cart', cartRoutes);
 
 // Error handling middleware
 app.use(errorHandler);
-
-// Database connection
-mongoose.connect(MONGODB_URI, {})
-.then(() => {
-    console.log('Connected to MongoDB');
-})
-.catch(err => {
-    console.error('MongoDB connection error:', err);
-});
 
 export default app;
