@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createOrder, getOrderHistory, checkoutOrder, getAllOrders, updateOrderStatus, deleteOrder } from '../controllers/orderController';
+import { getOrderHistory, checkoutOrder, getAllOrders, updateOrderStatus, deleteOrder, getMyOrderById } from '../controllers/orderController';
 import { adminMiddleware, authMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -14,5 +14,8 @@ router.post('/checkout', authMiddleware, checkoutOrder);
 
 // Route to get order history for a user
 router.get('/', authMiddleware, getOrderHistory);
+
+// Route to get a single order by ID
+router.get('/:orderId', authMiddleware, getMyOrderById);
 
 export default router;

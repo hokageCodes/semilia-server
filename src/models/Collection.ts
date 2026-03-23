@@ -9,7 +9,7 @@ export interface ICollection extends Document {
   updatedAt?: Date;
 }
 
-const CollectionSchema: Schema<ICollection> = new Schema({
+const CollectionSchema = new Schema<ICollection>({
   name: { type: String, required: true, unique: true, trim: true },
   description: { type: String },
   bannerImage: { type: String },

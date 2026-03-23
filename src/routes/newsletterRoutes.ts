@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import {
     subscribe,
+    unsubscribe,
+    checkStatus,
     getAllSubscribers,
     deleteSubscriber,
     exportCSV,
@@ -10,8 +12,10 @@ import { authRateLimit } from '../middleware/security';
 
 const router = Router();
 
-// Public — rate-limited to prevent spam
+// Public
 router.post('/subscribe', authRateLimit, subscribe);
+router.post('/unsubscribe', authRateLimit, unsubscribe);
+router.get('/check', checkStatus);
 
 // Admin-protected
 router.get('/', authMiddleware, adminMiddleware, getAllSubscribers);

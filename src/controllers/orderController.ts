@@ -133,7 +133,7 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             shippingFeePending,
         });
         await order.save();
-        if (appliedCoupon) await markCouponUsed(appliedCoupon, userId);
+        if (appliedCoupon) await markCouponUsed(appliedCoupon.toString(), userId.toString());
         cart.items = [];
         await cart.save();
         res.status(201).json(order);
@@ -150,6 +150,18 @@ export const getOrderHistory = async (req: Request, res: Response) => {
         res.status(200).json(orders);
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving order history', error });
+    }
+};
+
+// User: Get single order by ID (must belong to the requesting user)
+export const getMyOrderById = async (req: Request, res: Response) => {
+    try {
+        const userId = (req as any).user._id;
+        const order = await Order.findOne({ _id: req.params.orderId, userId });
+        if (!order) return res.status(404).json({ message: 'Order not found' });
+        res.status(200).json(order);
+    } catch (error) {
+        res.status(500).json({ message: 'Error retrieving order', error });
     }
 };
 

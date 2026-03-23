@@ -19,11 +19,17 @@ export const getUserProfile = async (req: Request, res: Response) => {
 export const updateUserProfile = async (req: Request, res: Response) => {
     try {
         const userId = (req as any).user._id;
-        const { name, email, password } = req.body;
+        const { name, email, password, addresses } = req.body;
         const update: any = {};
         if (name) update.name = name;
         if (email) update.email = email;
         if (password) update.password = await bcrypt.hash(password, 12);
+        if (Array.isArray(addresses)) {
+            if (addresses.length > 5) {
+                return res.status(400).json({ message: 'Maximum 5 addresses allowed' });
+            }
+            update.addresses = addresses;
+        }
         const updated = await User.findByIdAndUpdate(userId, update, { new: true }).select('-password');
         if (!updated) return res.status(404).json({ message: 'User not found' });
         res.status(200).json(updated);

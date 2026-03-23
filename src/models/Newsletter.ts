@@ -5,6 +5,8 @@ export interface INewsletter extends Document {
     status: 'active' | 'unsubscribed';
     source: string;
     subscribedAt: Date;
+    createdAt: Date;
+    updatedAt: Date;
 }
 
 const NewsletterSchema: Schema = new Schema(

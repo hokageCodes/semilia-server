@@ -93,7 +93,40 @@ export const deleteSubscriber = async (req: Request, res: Response, next: NextFu
     }
 };
 
-// GET /api/newsletter/export — admin only, returns CSV
+// GET /api/newsletter/check?email=... — check subscription status
+export const checkStatus = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const email = (req.query.email as string)?.trim().toLowerCase();
+        if (!email) return res.status(400).json({ message: 'Email is required' });
+        const record = await Newsletter.findOne({ email });
+        res.status(200).json({
+            subscribed: record?.status === 'active',
+            status: record?.status ?? null,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// POST /api/newsletter/unsubscribe — unsubscribe by email
+export const unsubscribe = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const parsed = emailSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return next(new ValidationError(parsed.error.issues.map(e => e.message).join(', ')));
+        }
+        const { email } = parsed.data;
+        const record = await Newsletter.findOne({ email });
+        if (!record || record.status === 'unsubscribed') {
+            return res.status(200).json({ status: 'success', message: 'Already unsubscribed.' });
+        }
+        record.status = 'unsubscribed';
+        await record.save();
+        res.status(200).json({ status: 'success', message: 'You have been unsubscribed.' });
+    } catch (error) {
+        next(error);
+    }
+};
 export const exportCSV = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const subscribers = await Newsletter.find({ status: 'active' })

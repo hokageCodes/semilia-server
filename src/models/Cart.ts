@@ -3,7 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 import { IOrderItem } from '../types';
 
-type ICartItem = IOrderItem;
+type ICartItem = Omit<IOrderItem, 'price'> & { price?: number };
 
 export interface ICart extends Document {
   userId: mongoose.Types.ObjectId;
