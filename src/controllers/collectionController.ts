@@ -8,7 +8,7 @@ export const createCollection = async (req: Request, res: Response) => {
         await collection.save();
         res.status(201).json(collection);
     } catch (error) {
-        res.status(500).json({ message: 'Error creating collection', error });
+        res.status(500).json({ message: 'Error creating collection' });
     }
 };
 
@@ -18,7 +18,7 @@ export const getAllCollections = async (req: Request, res: Response) => {
         const collections = await Collection.find();
         res.status(200).json(collections);
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving collections', error });
+        res.status(500).json({ message: 'Error retrieving collections' });
     }
 };
 
@@ -31,7 +31,7 @@ export const getCollectionById = async (req: Request, res: Response) => {
         }
         res.status(200).json(collection);
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving collection', error });
+        res.status(500).json({ message: 'Error retrieving collection' });
     }
 };
 
@@ -44,7 +44,7 @@ export const updateCollection = async (req: Request, res: Response) => {
         }
         res.status(200).json(updatedCollection);
     } catch (error) {
-        res.status(500).json({ message: 'Error updating collection', error });
+        res.status(500).json({ message: 'Error updating collection' });
     }
 };
 
@@ -57,6 +57,6 @@ export const deleteCollection = async (req: Request, res: Response) => {
         }
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ message: 'Error deleting collection', error });
+        res.status(500).json({ message: 'Error deleting collection' });
     }
 };

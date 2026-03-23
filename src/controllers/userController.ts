@@ -11,7 +11,7 @@ export const getUserProfile = async (req: Request, res: Response) => {
         if (!user) return res.status(404).json({ message: 'User not found' });
         res.status(200).json(user);
     } catch (error) {
-        res.status(500).json({ message: 'Server error', error });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -34,7 +34,7 @@ export const updateUserProfile = async (req: Request, res: Response) => {
         if (!updated) return res.status(404).json({ message: 'User not found' });
         res.status(200).json(updated);
     } catch (error) {
-        res.status(500).json({ message: 'Server error', error });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -46,7 +46,7 @@ export const deleteUser = async (req: Request, res: Response) => {
         if (!result) return res.status(404).json({ message: 'User not found' });
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ message: 'Server error', error });
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -59,7 +59,8 @@ export const getAllCustomers = async (req: Request, res: Response) => {
             match.role = role;
         }
         if (search) {
-            const re = new RegExp(String(search), 'i');
+            const escaped = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 100);
+            const re = new RegExp(escaped, 'i');
             match.$or = [{ name: re }, { email: re }];
         }
         const skip = (Number(page) - 1) * Number(limit);
@@ -75,7 +76,7 @@ export const getAllCustomers = async (req: Request, res: Response) => {
             totalPages: Math.ceil(total / Number(limit)),
         });
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving customers', error });
+        res.status(500).json({ message: 'Error retrieving customers' });
     }
 };
 
@@ -86,7 +87,7 @@ export const getCustomerById = async (req: Request, res: Response) => {
         if (!user) return res.status(404).json({ message: 'User not found' });
         res.status(200).json(user);
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving user', error });
+        res.status(500).json({ message: 'Error retrieving user' });
     }
 };
 
@@ -103,7 +104,7 @@ export const updateCustomer = async (req: Request, res: Response) => {
         if (!updated) return res.status(404).json({ message: 'User not found' });
         res.status(200).json(updated);
     } catch (error) {
-        res.status(500).json({ message: 'Error updating user', error });
+        res.status(500).json({ message: 'Error updating user' });
     }
 };
 
@@ -114,6 +115,6 @@ export const deleteCustomer = async (req: Request, res: Response) => {
         if (!user) return res.status(404).json({ message: 'User not found' });
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ message: 'Error deleting user', error });
+        res.status(500).json({ message: 'Error deleting user' });
     }
 };

@@ -29,7 +29,7 @@ export const updateProductStock = async (req: Request, res: Response) => {
         await product.save();
         res.status(200).json(product);
     } catch (error) {
-        res.status(500).json({ message: 'Error updating stock', error });
+        res.status(500).json({ message: 'Error updating stock' });
     }
 };
 
@@ -41,7 +41,7 @@ export const createProduct = async (req: Request, res: Response) => {
         await newProduct.save();
         res.status(201).json(newProduct);
     } catch (error) {
-        res.status(500).json({ message: 'Error creating product', error });
+        res.status(500).json({ message: 'Error creating product' });
     }
 };
 
@@ -79,7 +79,7 @@ export const getAllProducts = async (req: Request, res: Response) => {
             totalPages: Math.ceil(total / Number(limit)),
         });
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving products', error });
+        res.status(500).json({ message: 'Error retrieving products' });
     }
 };
 
@@ -94,7 +94,7 @@ export const getProductById = async (req: Request, res: Response) => {
         }
         res.status(200).json(product);
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving product', error });
+        res.status(500).json({ message: 'Error retrieving product' });
     }
 };
 
@@ -107,7 +107,7 @@ export const updateProduct = async (req: Request, res: Response) => {
         }
         res.status(200).json(updatedProduct);
     } catch (error) {
-        res.status(500).json({ message: 'Error updating product', error });
+        res.status(500).json({ message: 'Error updating product' });
     }
 };
 
@@ -120,6 +120,6 @@ export const deleteProduct = async (req: Request, res: Response) => {
         }
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ message: 'Error deleting product', error });
+        res.status(500).json({ message: 'Error deleting product' });
     }
 };

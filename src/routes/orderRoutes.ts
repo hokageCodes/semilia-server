@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getOrderHistory, checkoutOrder, getAllOrders, updateOrderStatus, deleteOrder, getMyOrderById } from '../controllers/orderController';
+import { getOrderHistory, checkoutOrder, getAllOrders, updateOrderStatus, deleteOrder, getMyOrderById, guestCheckoutOrder } from '../controllers/orderController';
 import { adminMiddleware, authMiddleware } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -11,6 +11,9 @@ router.delete('/admin/:orderId', authMiddleware, adminMiddleware, deleteOrder);
 
 // Route to create a new order (checkout)
 router.post('/checkout', authMiddleware, checkoutOrder);
+
+// Guest checkout (no auth required)
+router.post('/guest-checkout', guestCheckoutOrder);
 
 // Route to get order history for a user
 router.get('/', authMiddleware, getOrderHistory);

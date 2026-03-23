@@ -27,7 +27,7 @@ export const getAllOrders = async (req: Request, res: Response) => {
             totalPages: Math.ceil(total / Number(limit)),
         });
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving orders', error });
+        res.status(500).json({ message: 'Error retrieving orders' });
     }
 };
 
@@ -48,7 +48,7 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
         await order.save();
         res.status(200).json(order);
     } catch (error) {
-        res.status(500).json({ message: 'Error updating order', error });
+        res.status(500).json({ message: 'Error updating order' });
     }
 };
 
@@ -60,7 +60,7 @@ export const deleteOrder = async (req: Request, res: Response) => {
         if (!order) return res.status(404).json({ message: 'Order not found' });
         res.status(204).send();
     } catch (error) {
-        res.status(500).json({ message: 'Error deleting order', error });
+        res.status(500).json({ message: 'Error deleting order' });
     }
 };
 
@@ -131,6 +131,7 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             deliveryMode,
             shippingFee,
             shippingFeePending,
+            ...(req.body.note ? { note: req.body.note } : {}),
         });
         await order.save();
         if (appliedCoupon) await markCouponUsed(appliedCoupon.toString(), userId.toString());
@@ -138,7 +139,7 @@ export const checkoutOrder = async (req: Request, res: Response) => {
         await cart.save();
         res.status(201).json(order);
     } catch (error) {
-        res.status(500).json({ message: 'Error creating order', error });
+        res.status(500).json({ message: 'Error creating order' });
     }
 };
 
@@ -149,7 +150,7 @@ export const getOrderHistory = async (req: Request, res: Response) => {
         const orders = await Order.find({ userId }).sort({ createdAt: -1 });
         res.status(200).json(orders);
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving order history', error });
+        res.status(500).json({ message: 'Error retrieving order history' });
     }
 };
 
@@ -161,8 +162,84 @@ export const getMyOrderById = async (req: Request, res: Response) => {
         if (!order) return res.status(404).json({ message: 'Order not found' });
         res.status(200).json(order);
     } catch (error) {
-        res.status(500).json({ message: 'Error retrieving order', error });
+        res.status(500).json({ message: 'Error retrieving order' });
     }
 };
 
 export const createOrder = checkoutOrder;
+
+// Guest: Checkout without account
+export const guestCheckoutOrder = async (req: Request, res: Response) => {
+    try {
+        const { guestEmail, cartItems, shippingAddress, deliveryMode, couponCode, note } = req.body;
+
+        if (!guestEmail || typeof guestEmail !== 'string' || !guestEmail.includes('@')) {
+            return res.status(400).json({ message: 'A valid email address is required for guest checkout' });
+        }
+        if (!Array.isArray(cartItems) || cartItems.length === 0) {
+            return res.status(400).json({ message: 'Cart is empty' });
+        }
+        if (!deliveryMode || !isValidDeliveryMode(deliveryMode)) {
+            return res.status(400).json({ message: 'Please select a delivery option' });
+        }
+
+        // Fetch products server-side to build snapshots and verify prices
+        const Product = (await import('../models/Product')).default;
+        const items: any[] = [];
+        for (const entry of cartItems) {
+            const product = await Product.findById(entry.productId);
+            if (!product || product.status !== 'active') {
+                return res.status(400).json({ message: `Product unavailable` });
+            }
+            if (typeof product.countInStock === 'number' && product.countInStock < entry.quantity) {
+                return res.status(400).json({ message: `Insufficient stock for ${product.name}` });
+            }
+            items.push({
+                productId: product._id,
+                productSnapshot: {
+                    name: product.name,
+                    price: product.price,
+                    mainImage: product.mainImage,
+                    brand: product.brand,
+                    category: product.category,
+                },
+                quantity: entry.quantity,
+                price: product.price,
+                variant: entry.variant,
+            });
+        }
+
+        const shippingFee = getDeliveryFee(deliveryMode);
+        const shippingFeePending = DELIVERY_OPTIONS[deliveryMode].international;
+
+        let totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+        let discount = 0;
+        if (couponCode) {
+            const coupon = await Coupon.findOne({ code: couponCode.toUpperCase(), isActive: true });
+            if (!coupon) return res.status(400).json({ message: 'Invalid or inactive coupon code' });
+            if (coupon.expiry < new Date()) return res.status(400).json({ message: 'Coupon expired' });
+            discount = coupon.type === 'percent' ? (coupon.value / 100) * totalPrice : coupon.value;
+            if (discount > totalPrice) discount = totalPrice;
+            totalPrice = totalPrice - discount;
+        }
+        totalPrice = totalPrice + shippingFee;
+
+        const order = new Order({
+            guestEmail: guestEmail.toLowerCase().trim(),
+            items,
+            totalPrice,
+            shippingAddress,
+            paymentStatus: 'pending',
+            orderStatus: 'pending',
+            discount,
+            deliveryMode,
+            shippingFee,
+            shippingFeePending,
+            ...(note ? { note } : {}),
+        });
+        await order.save();
+        res.status(201).json(order);
+    } catch (error) {
+        res.status(500).json({ message: 'Error creating guest order' });
+    }
+};

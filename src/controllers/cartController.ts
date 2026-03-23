@@ -8,7 +8,7 @@ export const getCart = async (req: Request, res: Response) => {
     }
     res.status(200).json(cart);
   } catch (error) {
-    res.status(500).json({ message: 'Error retrieving cart', error });
+    res.status(500).json({ message: 'Error retrieving cart' });
   }
 };
 // Remove item from cart
@@ -30,7 +30,7 @@ export const removeCartItem = async (req: Request, res: Response) => {
     await cart.save();
     res.status(200).json(cart);
   } catch (error) {
-    res.status(500).json({ message: 'Error removing cart item', error });
+    res.status(500).json({ message: 'Error removing cart item' });
   }
 };
 // Update item in cart
@@ -59,7 +59,7 @@ export const updateCartItem = async (req: Request, res: Response) => {
     await cart.save();
     res.status(200).json(cart);
   } catch (error) {
-    res.status(500).json({ message: 'Error updating cart item', error });
+    res.status(500).json({ message: 'Error updating cart item' });
   }
 };
 import { Request, Response } from 'express';
@@ -91,7 +91,7 @@ export const addToCart = async (req: Request, res: Response) => {
     await cart.save();
     res.status(200).json(cart);
   } catch (error) {
-    res.status(500).json({ message: 'Error adding to cart', error });
+    res.status(500).json({ message: 'Error adding to cart' });
   }
 };
 
@@ -106,6 +106,6 @@ export const clearCart = async (req: Request, res: Response) => {
     }
     res.status(200).json({ message: 'Cart cleared' });
   } catch (error) {
-    res.status(500).json({ message: 'Error clearing cart', error });
+    res.status(500).json({ message: 'Error clearing cart' });
   }
 };

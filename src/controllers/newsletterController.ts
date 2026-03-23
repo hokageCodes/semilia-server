@@ -58,7 +58,10 @@ export const getAllSubscribers = async (req: Request, res: Response, next: NextF
         const status = (req.query.status as string) || '';
 
         const filter: Record<string, any> = {};
-        if (search) filter.email = { $regex: search, $options: 'i' };
+        if (search) {
+            const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 100);
+            filter.email = { $regex: escaped, $options: 'i' };
+        }
         if (status === 'active' || status === 'unsubscribed') filter.status = status;
 
         const [subscribers, total] = await Promise.all([

@@ -31,7 +31,7 @@ export const createReview = async (req: Request, res: Response) => {
     if (error.code === 11000) {
       return res.status(400).json({ message: 'You have already reviewed this product.' });
     }
-    res.status(500).json({ message: 'Error creating review', error });
+    res.status(500).json({ message: 'Error creating review' });
   }
 };
 
@@ -49,7 +49,7 @@ export const getProductReviews = async (req: Request, res: Response) => {
     const total = await Review.countDocuments({ product: productId });
     res.status(200).json({ reviews, page: Number(page), limit: Number(limit), total });
   } catch (error) {
-    res.status(500).json({ message: 'Error fetching reviews', error });
+    res.status(500).json({ message: 'Error fetching reviews' });
   }
 };
 
@@ -75,6 +75,6 @@ export const deleteReview = async (req: Request, res: Response) => {
     }
     res.status(204).send();
   } catch (error) {
-    res.status(500).json({ message: 'Error deleting review', error });
+    res.status(500).json({ message: 'Error deleting review' });
   }
 };

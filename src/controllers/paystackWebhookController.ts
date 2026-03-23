@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import Order from '../models/Order';
 import Product from '../models/Product';
 import axios from 'axios';
+import { sendOrderConfirmationEmail, sendAdminOrderNotification } from '../services/emailService';
 
 // Paystack Webhook Handler
 export const paystackWebhook = async (req: Request, res: Response) => {
@@ -55,10 +56,37 @@ export const paystackWebhook = async (req: Request, res: Response) => {
           order.paymentStatus = 'paid';
           order.orderStatus = 'processing';
           await order.save();
+
+          // Send emails (non-blocking — don't fail webhook on email error)
+          const customerEmail: string =
+            (order as any).guestEmail ||
+            verifyRes.data.data.customer?.email ||
+            '';
+
+          if (customerEmail) {
+            const emailData = {
+              orderId: order._id.toString(),
+              customerEmail,
+              customerName: (order.shippingAddress as any)?.fullName,
+              items: order.items,
+              totalPrice: order.totalPrice,
+              shippingFee: order.shippingFee,
+              shippingFeePending: order.shippingFeePending,
+              discount: order.discount,
+              shippingAddress: order.shippingAddress,
+              deliveryMode: order.deliveryMode,
+              note: (order as any).note,
+              reference,
+            };
+            Promise.all([
+              sendOrderConfirmationEmail(emailData),
+              sendAdminOrderNotification(emailData),
+            ]).catch((emailErr) => console.error('Email send failed:', emailErr));
+          }
         }
       }
     } catch (err) {
-      return res.status(500).json({ message: 'Verification failed', error: err });
+      return res.status(500).json({ message: 'Verification failed' });
     }
   }
   res.sendStatus(200);

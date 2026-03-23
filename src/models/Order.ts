@@ -6,7 +6,8 @@ import { IOrderItem } from '../types';
 
 
 interface IOrder extends Document {
-    userId: mongoose.Types.ObjectId;
+    userId?: mongoose.Types.ObjectId;
+    guestEmail?: string;
     items: IOrderItem[];
     totalPrice: number;
     shippingAddress: any;
@@ -17,6 +18,7 @@ interface IOrder extends Document {
     shippingFee?: number;
     shippingFeePending?: boolean;
     discount?: number;
+    note?: string;
     createdAt?: Date;
     updatedAt?: Date;
 }
@@ -35,7 +37,8 @@ const OrderItemSchema: Schema = new Schema({
 
 
 const OrderSchema: Schema = new Schema({
-    userId: { type: Schema.Types.ObjectId, required: true, ref: 'User' },
+    userId: { type: Schema.Types.ObjectId, required: false, ref: 'User' },
+    guestEmail: { type: String },
     items: { type: [OrderItemSchema], required: true },
     totalPrice: { type: Number, required: true },
     shippingAddress: { type: Schema.Types.Mixed, required: true },
@@ -46,6 +49,7 @@ const OrderSchema: Schema = new Schema({
     shippingFee: { type: Number, default: 0 },
     shippingFeePending: { type: Boolean, default: false },
     discount: { type: Number },
+    note: { type: String },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
