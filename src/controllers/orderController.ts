@@ -215,11 +215,18 @@ export const checkoutOrder = async (req: Request, res: Response) => {
     }
 };
 
-// User: Get own order history
+// User: Get own order history — only show confirmed (paid) or international (deferred) orders
 export const getOrderHistory = async (req: Request, res: Response) => {
     try {
         const userId = (req as any).user._id;
-        const orders = await Order.find({ userId }).sort({ createdAt: -1 });
+        const orders = await Order.find({
+            userId,
+            $or: [
+                { paymentStatus: 'paid' },
+                { deliveryMode: 'international' },
+                { orderStatus: { $nin: ['pending'] } }, // already progressed (processing/shipped/delivered)
+            ],
+        }).sort({ createdAt: -1 });
         res.status(200).json(orders);
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving order history' });

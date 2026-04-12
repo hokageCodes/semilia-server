@@ -11,10 +11,14 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET as string);
-        const user = await User.findById((decoded as any).id);
+        const user = await User.findById((decoded as any).id).select('+emailVerified');
 
         if (!user) {
             return res.status(401).json({ message: 'Invalid token.' });
+        }
+
+        if (!user.emailVerified) {
+            return res.status(401).json({ message: 'Email not verified.', needsVerification: true });
         }
 
         (req as any).user = user;

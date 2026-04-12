@@ -1,6 +1,6 @@
 
 import { Router } from 'express';
-import { register, login, adminLogin, resendWelcome } from '../controllers/authController';
+import { register, login, adminLogin, resendWelcome, verifyEmail, resendVerification } from '../controllers/authController';
 import { authMiddleware } from '../middleware/authMiddleware';
 import { authRateLimit } from '../middleware/security';
 
@@ -11,6 +11,8 @@ router.post('/resend-welcome', authRateLimit, resendWelcome);
 
 // Registration and login (rate-limited)
 router.post('/register', authRateLimit, register);
+router.post('/verify-email', authRateLimit, verifyEmail);
+router.post('/resend-verification', authRateLimit, resendVerification);
 router.post('/login', authRateLimit, login);
 router.post('/admin/login', authRateLimit, adminLogin);
 

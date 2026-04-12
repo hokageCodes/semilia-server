@@ -7,6 +7,9 @@ interface IUser extends Document {
     password: string;
     role: string;
     addresses: IAddress[];
+    emailVerified: boolean;
+    emailVerificationCode?: string;
+    emailVerificationExpiry?: Date;
 }
 
 const UserSchema: Schema = new Schema({
@@ -42,6 +45,9 @@ const UserSchema: Schema = new Schema({
         default: [],
         validate: [(arr: any[]) => arr.length <= 5, 'Maximum 5 addresses allowed'],
     },
+    emailVerified: { type: Boolean, default: false },
+    emailVerificationCode: { type: String, select: false },
+    emailVerificationExpiry: { type: Date, select: false },
 }, { timestamps: true });
 
 const User = mongoose.model<IUser>('User', UserSchema);

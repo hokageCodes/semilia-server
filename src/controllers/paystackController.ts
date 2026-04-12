@@ -44,6 +44,41 @@ export const initializePaystackPayment = async (req: Request, res: Response) => 
   }
 };
 
+// POST /api/paystack/verify — verify a completed payment and immediately mark the order as paid
+// Called by the client on the order-success page so the order appears paid before webhook arrives
+export const verifyPaystackPayment = async (req: Request, res: Response) => {
+  try {
+    const { reference, orderId } = req.body;
+    if (!reference || !orderId) {
+      return res.status(400).json({ message: 'reference and orderId are required' });
+    }
+
+    const secret = process.env.PAYSTACK_SECRET_KEY!;
+    const verifyRes = await axios.get(`https://api.paystack.co/transaction/verify/${reference}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+
+    if (verifyRes.data.data.status !== 'success') {
+      return res.status(402).json({ message: 'Payment not yet confirmed by Paystack' });
+    }
+
+    const order = await Order.findById(orderId);
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+
+    // Idempotent: only update if not already paid
+    if (order.paymentStatus !== 'paid') {
+      order.paymentStatus = 'paid';
+      order.orderStatus = 'processing';
+      await order.save();
+    }
+
+    res.status(200).json({ status: 'success', order });
+  } catch (err: any) {
+    console.error('[verifyPayment] Error:', err?.response?.data || err.message);
+    res.status(500).json({ message: 'Verification failed' });
+  }
+};
+
 // POST /api/paystack/pay-order — initialize payment for an existing order (used by international customers)
 export const payOrder = async (req: Request, res: Response) => {
   try {
