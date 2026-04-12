@@ -1,6 +1,7 @@
 import { Resend } from 'resend';
 import { welcomeEmailTemplate } from '../emailTemplates/welcome';
 import { newsletterConfirmationTemplate } from '../emailTemplates/newsletterConfirmation';
+import { verificationEmailTemplate } from '../emailTemplates/verification';
 import nodemailer from 'nodemailer';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -111,39 +112,7 @@ export async function sendNewsletterConfirmation(to: string, link?: string) {
 
 // Email verification code
 export async function sendVerificationEmail(to: string, name: string, code: string) {
-    const html = `<!DOCTYPE html>
-<html>
-<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/></head>
-<body style="margin:0;padding:0;background:#f5f4f0;font-family:Georgia,serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f4f0;padding:40px 0;">
-    <tr><td align="center">
-      <table width="520" cellpadding="0" cellspacing="0" style="background:#1a1208;border-radius:4px;overflow:hidden;">
-        <tr>
-          <td style="padding:36px 48px 28px;border-bottom:1px solid rgba(255,255,255,0.08);">
-            <p style="margin:0;font-family:Georgia,serif;font-size:26px;color:#ffffff;letter-spacing:0.15em;text-transform:uppercase;">SEMILIA</p>
-            <p style="margin:6px 0 0;font-family:Arial,sans-serif;font-size:9px;font-weight:700;color:#C8B560;letter-spacing:0.35em;text-transform:uppercase;">Contemporary African Fashion</p>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:40px 48px 32px;">
-            <p style="margin:0 0 8px;font-family:Georgia,serif;font-size:22px;color:#ffffff;">Verify your email${name ? `, ${name.split(' ')[0]}` : ''}.</p>
-            <p style="margin:0 0 32px;font-family:Arial,sans-serif;font-size:13px;color:rgba(255,255,255,0.5);line-height:1.7;">Use the code below to verify your Semilia account. It expires in 15 minutes.</p>
-            <div style="background:rgba(200,181,96,0.12);border:1px solid rgba(200,181,96,0.3);border-radius:4px;padding:24px;text-align:center;margin-bottom:28px;">
-              <p style="margin:0;font-family:monospace;font-size:36px;font-weight:700;color:#C8B560;letter-spacing:0.3em;">${code}</p>
-            </div>
-            <p style="margin:0;font-family:Arial,sans-serif;font-size:11px;color:rgba(255,255,255,0.25);line-height:1.7;">If you didn't create a Semilia account, you can safely ignore this email.</p>
-          </td>
-        </tr>
-        <tr>
-          <td style="background:rgba(0,0,0,0.2);padding:20px 48px;">
-            <p style="margin:0;font-family:Arial,sans-serif;font-size:10px;color:rgba(255,255,255,0.2);">© ${new Date().getFullYear()} Semilia by Tailorgirl Fashion.</p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
+    const html = verificationEmailTemplate(name, code);
     await sendMail({ to, subject: 'Your Semilia verification code', html });
 }
 

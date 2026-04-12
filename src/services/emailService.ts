@@ -3,10 +3,11 @@ import { orderConfirmationTemplate } from '../emailTemplates/orderConfirmation';
 
 // Order confirmation email
 export async function sendOrderConfirmationEmail(order: any) {
+  const recipientEmail = order.customerEmail || order.email;
   const html = orderConfirmationTemplate({
-    orderId: order._id?.toString?.() || order.orderId,
-    customerEmail: order.email,
-    customerName: order.name,
+    orderId: order.orderId || order._id?.toString?.(),
+    customerEmail: recipientEmail,
+    customerName: order.customerName || order.name,
     items: order.items,
     totalPrice: order.totalPrice,
     shippingFee: order.shippingFee,
@@ -16,10 +17,11 @@ export async function sendOrderConfirmationEmail(order: any) {
     deliveryMode: order.deliveryMode,
     note: order.note,
     reference: order.reference,
+    subjectOverride: order.subjectOverride,
   });
   await sendMail({
-    to: order.email,
-    subject: 'Order Confirmation – Semilia',
+    to: recipientEmail,
+    subject: order.subjectOverride ?? 'Order Confirmation – Semilia',
     html,
   });
 }
@@ -27,9 +29,9 @@ export async function sendOrderConfirmationEmail(order: any) {
 // Admin notification email
 export async function sendAdminOrderNotification(order: any) {
   const html = orderConfirmationTemplate({
-    orderId: order._id?.toString?.() || order.orderId,
-    customerEmail: order.email,
-    customerName: order.name,
+    orderId: order.orderId || order._id?.toString?.(),
+    customerEmail: order.customerEmail || order.email,
+    customerName: order.customerName || order.name,
     items: order.items,
     totalPrice: order.totalPrice,
     shippingFee: order.shippingFee,

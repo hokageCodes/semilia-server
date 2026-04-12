@@ -29,9 +29,15 @@ export const updateUserProfile = async (req: Request, res: Response) => {
     try {
         const userId = (req as any).user._id;
         const { name, email, password, addresses } = req.body;
+
+        // Email changes require a dedicated verified flow — silently reject to avoid
+        // account squatting (attacker claiming another user's email via profile update).
+        if (email) {
+            return res.status(400).json({ message: 'Email address cannot be changed here. Please contact support.' });
+        }
+
         const update: any = {};
         if (name) update.name = name;
-        if (email) update.email = email;
         if (password) update.password = await bcrypt.hash(password, 12);
         if (Array.isArray(addresses)) {
             if (addresses.length > 5) {
@@ -73,17 +79,18 @@ export const getAllCustomers = async (req: Request, res: Response) => {
             const re = new RegExp(escaped, 'i');
             match.$or = [{ name: re }, { email: re }];
         }
-        const skip = (Number(page) - 1) * Number(limit);
+        const safeLimit = Math.min(Number(limit), 100);
+        const skip = (Number(page) - 1) * safeLimit;
         const [customers, total] = await Promise.all([
-            User.find(match).select('-password').sort({ createdAt: -1 }).skip(skip).limit(Number(limit)).lean(),
+            User.find(match).select('-password').sort({ createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
             User.countDocuments(match),
         ]);
         res.status(200).json({
             customers,
             page: Number(page),
-            limit: Number(limit),
+            limit: safeLimit,
             total,
-            totalPages: Math.ceil(total / Number(limit)),
+            totalPages: Math.ceil(total / safeLimit),
         });
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving customers' });
@@ -108,7 +115,12 @@ export const updateCustomer = async (req: Request, res: Response) => {
         const update: any = {};
         if (name) update.name = name;
         if (email) update.email = email;
-        if (role) update.role = role;
+        if (role !== undefined) {
+            if (!['user', 'admin'].includes(role)) {
+                return res.status(400).json({ message: 'Invalid role. Must be "user" or "admin".' });
+            }
+            update.role = role;
+        }
         if (password) update.password = await bcrypt.hash(password, 12);
         const updated = await User.findByIdAndUpdate(req.params.id, update, { new: true }).select('-password');
         if (!updated) return res.status(404).json({ message: 'User not found' });

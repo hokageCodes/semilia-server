@@ -1,10 +1,4 @@
 export const DELIVERY_OPTIONS = {
-  test_delivery: {
-    label: 'Test Delivery (₦5)',
-    description: '[TEST ONLY] ₦5 flat fee for payment testing — remove before going live',
-    fee: 5,
-    international: false,
-  },
   lagos_mainland: {
     label: 'Lagos Mainland',
     description: 'Delivery within Lagos Mainland',

@@ -26,5 +26,7 @@ const CouponSchema: Schema = new Schema({
   isActive: { type: Boolean, default: true },
 }, { timestamps: true });
 
+CouponSchema.index({ code: 1, isActive: 1 });
+
 const Coupon = mongoose.model<ICoupon>('Coupon', CouponSchema);
 export default Coupon;

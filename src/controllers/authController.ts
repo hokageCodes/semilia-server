@@ -35,8 +35,10 @@ export const verifyEmail = async (req: Request, res: Response, next: NextFunctio
         const user = await User.findOne({ email })
             .select('+emailVerificationCode +emailVerificationExpiry +emailVerified');
 
-        if (!user) return res.status(404).json({ message: 'User not found.' });
-        if (user.emailVerified) return res.status(400).json({ message: 'Email already verified.' });
+        // Use the same error for "no user" and "already verified" — don't reveal account state
+        if (!user || user.emailVerified) {
+            return res.status(400).json({ message: 'Invalid or expired code. Request a new one.' });
+        }
 
         if (
             !user.emailVerificationCode ||
@@ -79,11 +81,16 @@ export const resendVerification = async (req: Request, res: Response, next: Next
         const { email } = req.body;
         if (!email) return res.status(400).json({ message: 'Email is required.' });
 
+        // Always return 200 — never reveal whether an account exists or its verified state.
+        // This prevents email enumeration via different response codes/messages.
+        const GENERIC_OK = { status: 'success', message: 'If that email is registered and unverified, a new code has been sent.' };
+
         const user = await User.findOne({ email })
             .select('+emailVerificationCode +emailVerificationExpiry +emailVerified');
 
-        if (!user) return res.status(404).json({ message: 'User not found.' });
-        if (user.emailVerified) return res.status(400).json({ message: 'Email already verified.' });
+        if (!user || user.emailVerified) {
+            return res.status(200).json(GENERIC_OK);
+        }
 
         const code = generateVerificationCode();
         user.emailVerificationCode = code;
@@ -91,7 +98,7 @@ export const resendVerification = async (req: Request, res: Response, next: Next
         await user.save();
 
         sendVerificationEmail(user.email, user.name || '', code).catch(console.error);
-        res.status(200).json({ status: 'success', message: 'Verification code resent.' });
+        res.status(200).json(GENERIC_OK);
     } catch (error) {
         next(error);
     }

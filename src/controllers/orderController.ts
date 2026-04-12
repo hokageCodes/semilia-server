@@ -2,8 +2,8 @@ import { Request, Response } from 'express';
 import Order from '../models/Order';
 import Cart from '../models/Cart';
 import Coupon from '../models/Coupon';
+import Product from '../models/Product';
 import User from '../models/User';
-import { markCouponUsed } from './couponController';
 import { getDeliveryFee, isValidDeliveryMode, DELIVERY_OPTIONS } from '../config/delivery';
 import { sendOrderConfirmationEmail, sendAdminOrderNotification, sendShippingFeeConfirmedEmail } from '../services/emailService';
 
@@ -17,18 +17,19 @@ export const getAllOrders = async (req: Request, res: Response) => {
         if (status) match.orderStatus = status;
         if (paymentStatus) match.paymentStatus = paymentStatus;
 
-        const skip = (Number(page) - 1) * Number(limit);
+        const safeLimit = Math.min(Number(limit), 100);
+        const skip = (Number(page) - 1) * safeLimit;
         const [orders, total] = await Promise.all([
-            Order.find(match).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)).lean(),
+            Order.find(match).sort({ createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
             Order.countDocuments(match),
         ]);
 
         res.status(200).json({
             orders,
             page: Number(page),
-            limit: Number(limit),
+            limit: safeLimit,
             total,
-            totalPages: Math.ceil(total / Number(limit)),
+            totalPages: Math.ceil(total / safeLimit),
         });
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving orders' });
@@ -76,7 +77,9 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
                     }
                 }
                 if (customerEmail) {
-                    const paymentUrl = `${CLIENT_URL}/pay/${order._id.toString()}`;
+                    // Use orderNumber in the URL — /pay/[orderId] fetches via the public
+                    // track endpoint which does Order.findOne({ orderNumber: ... })
+                    const paymentUrl = `${CLIENT_URL}/pay/${order.orderNumber}`;
                     sendShippingFeeConfirmedEmail({
                         orderId: order._id.toString(),
                         customerEmail,
@@ -122,7 +125,10 @@ export const checkoutOrder = async (req: Request, res: Response) => {
         for (const item of cart.items) {
             const product = item.productId as any;
             if (!product || product.status !== 'active') {
-                return res.status(400).json({ message: 'Product unavailable' });
+                return res.status(400).json({ message: `"${product?.name ?? 'A product'}" is no longer available` });
+            }
+            if (product.countInStock < item.quantity) {
+                return res.status(400).json({ message: `"${product.name}" has insufficient stock (${product.countInStock} available)` });
             }
         }
         const items = cart.items.map((item: any) => ({
@@ -150,10 +156,20 @@ export const checkoutOrder = async (req: Request, res: Response) => {
         let appliedCoupon = null;
         let discount = 0;
         if (req.body.couponCode) {
-            const coupon = await Coupon.findOne({ code: req.body.couponCode.toUpperCase(), isActive: true });
-            if (!coupon) return res.status(400).json({ message: 'Invalid or inactive coupon code' });
-            if (coupon.expiry < new Date()) return res.status(400).json({ message: 'Coupon expired' });
-            if (coupon.usedBy.includes(userId)) return res.status(400).json({ message: 'You have already used this coupon' });
+            // Atomic check-and-mark: prevents race conditions where two simultaneous
+            // requests both pass the "already used" check before either records usage.
+            const coupon = await Coupon.findOneAndUpdate(
+                {
+                    code: req.body.couponCode.toUpperCase(),
+                    isActive: true,
+                    expiry: { $gt: new Date() },
+                    usedBy: { $ne: userId },
+                    $expr: { $lt: ['$usedCount', '$usageLimit'] },
+                },
+                { $inc: { usedCount: 1 }, $addToSet: { usedBy: userId } },
+                { new: true },
+            );
+            if (!coupon) return res.status(400).json({ message: 'Invalid, expired, or already used coupon' });
             discount = coupon.type === 'percent' ? (coupon.value / 100) * totalPrice : coupon.value;
             if (discount > totalPrice) discount = totalPrice;
             totalPrice = totalPrice - discount;
@@ -182,7 +198,12 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             ...(req.body.note ? { note: req.body.note } : {}),
         });
         await order.save();
-        if (appliedCoupon) await markCouponUsed(appliedCoupon.toString(), userId.toString());
+        // Atomically decrement stock for each item now that the order is confirmed
+        await Promise.all(
+            items.map((item: any) =>
+                Product.findByIdAndUpdate(item.productId, { $inc: { countInStock: -item.quantity } }),
+            ),
+        );
         cart.items = [];
         await cart.save();
         res.status(201).json(order);
@@ -247,23 +268,19 @@ export const getMyOrderById = async (req: Request, res: Response) => {
 
 export const createOrder = checkoutOrder;
 
-// Public: Track order by ID (no auth — returns safe subset of order data)
+// Public: Track order by orderNumber only (no auth).
+// shippingAddress and guestEmail are intentionally excluded — the public
+// endpoint only exposes status/timeline data, not customer PII.
+// The ObjectId fallback is removed: sequential IDs allow enumeration of all orders.
 export const trackOrder = async (req: Request, res: Response) => {
     try {
         const { orderId } = req.params;
         if (!orderId || orderId.length < 10) {
             return res.status(400).json({ message: 'Invalid order ID' });
         }
-        // Try by orderNumber first, then fallback to _id
-        let order = await Order.findOne({ orderNumber: orderId })
-            .select('_id orderNumber orderStatus paymentStatus items totalPrice discount shippingFee shippingFeePending deliveryMode trackingNumber shippingAddress createdAt updatedAt')
+        const order = await Order.findOne({ orderNumber: orderId })
+            .select('_id orderNumber orderStatus paymentStatus items totalPrice discount shippingFee shippingFeePending deliveryMode trackingNumber createdAt updatedAt')
             .lean();
-        if (!order) {
-            // fallback to MongoDB _id
-            order = await Order.findById(orderId)
-                .select('_id orderNumber orderStatus paymentStatus items totalPrice discount shippingFee shippingFeePending deliveryMode trackingNumber shippingAddress createdAt updatedAt')
-                .lean();
-        }
         if (!order) return res.status(404).json({ message: 'Order not found' });
         res.status(200).json(order);
     } catch (error) {
@@ -286,13 +303,25 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
             return res.status(400).json({ message: 'Please select a delivery option' });
         }
 
-        // Fetch products server-side to build snapshots and verify prices
-        const Product = (await import('../models/Product')).default;
+        // Per-email order rate limit: max 3 guest orders per email per hour.
+        // Prevents coupon exhaustion attacks and inbox harassment of arbitrary addresses.
+        const recentOrderCount = await Order.countDocuments({
+            guestEmail: guestEmail.toLowerCase().trim(),
+            createdAt: { $gte: new Date(Date.now() - 60 * 60 * 1000) },
+        });
+        if (recentOrderCount >= 3) {
+            return res.status(429).json({ message: 'Too many orders placed with this email recently. Please try again later or create an account.' });
+        }
+
+        // Fetch products server-side to build snapshots, verify prices, and check stock
         const items: any[] = [];
         for (const entry of cartItems) {
             const product = await Product.findById(entry.productId);
             if (!product || product.status !== 'active') {
-                return res.status(400).json({ message: `Product unavailable` });
+                return res.status(400).json({ message: `"${product?.name ?? 'A product'}" is no longer available` });
+            }
+            if (product.countInStock < entry.quantity) {
+                return res.status(400).json({ message: `"${product.name}" has insufficient stock (${product.countInStock} available)` });
             }
             items.push({
                 productId: product._id,
@@ -314,22 +343,32 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
 
         let totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
         let discount = 0;
+        let appliedCoupon = null;
         if (couponCode) {
-            const coupon = await Coupon.findOne({ code: couponCode.toUpperCase(), isActive: true });
-            if (!coupon) return res.status(400).json({ message: 'Invalid or inactive coupon code' });
-            if (coupon.expiry < new Date()) return res.status(400).json({ message: 'Coupon expired' });
+            // Atomic: respect usageLimit even for guests (no per-user tracking without an account)
+            const coupon = await Coupon.findOneAndUpdate(
+                {
+                    code: couponCode.toUpperCase(),
+                    isActive: true,
+                    expiry: { $gt: new Date() },
+                    $expr: { $lt: ['$usedCount', '$usageLimit'] },
+                },
+                { $inc: { usedCount: 1 } },
+                { new: true },
+            );
+            if (!coupon) return res.status(400).json({ message: 'Invalid, expired, or usage-limit-reached coupon' });
             discount = coupon.type === 'percent' ? (coupon.value / 100) * totalPrice : coupon.value;
             if (discount > totalPrice) discount = totalPrice;
             totalPrice = totalPrice - discount;
+            appliedCoupon = coupon._id;
         }
         totalPrice = Math.round(totalPrice + shippingFee);
 
-            // Generate secure order number
-            const { generateOrderNumber } = await import('../utils/orderNumber');
-            const orderNumber = await generateOrderNumber(Order);
+        const { generateOrderNumber } = await import('../utils/orderNumber');
+        const orderNumber = await generateOrderNumber(Order);
         const order = new Order({
-                orderNumber,
-                guestEmail: guestEmail.toLowerCase().trim(),
+            orderNumber,
+            guestEmail: guestEmail.toLowerCase().trim(),
             items,
             totalPrice,
             shippingAddress,
@@ -339,9 +378,16 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
             deliveryMode,
             shippingFee,
             shippingFeePending,
+            ...(appliedCoupon ? { coupon: appliedCoupon } : {}),
             ...(note ? { note } : {}),
         });
         await order.save();
+        // Atomically decrement stock now that the order is confirmed
+        await Promise.all(
+            items.map((item: any) =>
+                Product.findByIdAndUpdate(item.productId, { $inc: { countInStock: -item.quantity } }),
+            ),
+        );
         res.status(201).json(order);
 
         // For international orders: send emails immediately at placement (no payment yet)

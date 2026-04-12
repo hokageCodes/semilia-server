@@ -69,3 +69,17 @@ export const authRateLimit = rateLimit({
     message: 'Too many attempts. Please wait 15 minutes and try again.',
   },
 });
+
+// Guest checkout limiter — 5 orders per IP per 15 min.
+// Prevents coupon exhaustion, inventory abuse, and email harassment.
+export const guestCheckoutLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    statusCode: 429,
+    message: 'Too many orders from this IP. Please try again later or create an account.',
+  },
+});

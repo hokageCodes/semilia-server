@@ -13,8 +13,10 @@ export const paystackWebhook = async (req: Request, res: Response) => {
     .update(req.body)
     .digest('hex');
   if (hash !== req.headers['x-paystack-signature']) {
-    console.error('[Webhook] Invalid signature', { received: req.headers['x-paystack-signature'], computed: hash });
-    return res.status(401).json({ message: 'Invalid signature' });
+    // Return 200 so Paystack stops retrying — an invalid signature is a
+    // spoofed/misconfigured request, not a transient server error.
+    console.error('[Webhook] Invalid signature — possible spoofed request');
+    return res.status(200).json({ received: true });
   }
   const event = JSON.parse(req.body.toString());
   console.log('[Webhook] Event received:', event.event, event.data.reference);
@@ -24,10 +26,20 @@ export const paystackWebhook = async (req: Request, res: Response) => {
     try {
       const verifyRes = await axios.get(`https://api.paystack.co/transaction/verify/${reference}`,
         { headers: { Authorization: `Bearer ${secret}` } });
-      if (verifyRes.data.data.status === 'success') {
+      const tx = verifyRes.data.data;
+      if (tx.status === 'success') {
         // Idempotency: Only update if not already paid
         const order = await Order.findOne({ _id: event.data.metadata.orderId });
         if (order && order.paymentStatus !== 'paid') {
+          // Guard against underpayment: reject if paid amount is less than order total.
+          // An attacker could craft a charge.success webhook with a valid orderId but
+          // a ₦1 payment by calling Paystack's API directly or using another terminal.
+          const paidKobo = tx.amount;
+          const expectedKobo = Math.round(order.totalPrice * 100);
+          if (paidKobo < expectedKobo) {
+            console.error(`[Webhook] Amount mismatch for order ${order._id}: paid ${paidKobo} kobo, expected ${expectedKobo} kobo`);
+            return res.status(200).json({ received: true });
+          }
           order.paymentStatus = 'paid';
           order.orderStatus = 'processing';
           await order.save();

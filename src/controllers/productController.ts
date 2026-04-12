@@ -57,16 +57,23 @@ export const getAllProducts = async (req: Request, res: Response) => {
         if (maxPrice) match.price = { ...match.price, $lte: Number(maxPrice) };
         if (search) match.$text = { $search: search };
 
-        const skip = (Number(page) - 1) * Number(limit);
+        const safeLimit = Math.min(Number(limit), 100);
+        const skip = (Number(page) - 1) * safeLimit;
+
+        // Whitelist sortBy to prevent arbitrary field injection
+        const SORTABLE_FIELDS = new Set(['price', 'createdAt', 'name', 'countInStock', 'rating', 'purchaseCount']);
         const sort: any = {};
-        if (sortBy) sort[sortBy as string] = sortOrder === 'asc' ? 1 : -1;
-        else sort.createdAt = -1;
+        if (sortBy && SORTABLE_FIELDS.has(sortBy as string)) {
+            sort[sortBy as string] = sortOrder === 'asc' ? 1 : -1;
+        } else {
+            sort.createdAt = -1;
+        }
 
         const pipeline: any[] = [
             { $match: match },
             { $sort: sort },
             { $skip: skip },
-            { $limit: Number(limit) },
+            { $limit: safeLimit },
             { $project: { __v: 0 } },
         ];
         const products = await Product.aggregate(pipeline);
@@ -74,9 +81,9 @@ export const getAllProducts = async (req: Request, res: Response) => {
         res.status(200).json({
             products,
             page: Number(page),
-            limit: Number(limit),
+            limit: safeLimit,
             total,
-            totalPages: Math.ceil(total / Number(limit)),
+            totalPages: Math.ceil(total / safeLimit),
         });
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving products' });
@@ -111,7 +118,7 @@ export const updateProduct = async (req: Request, res: Response) => {
         const updatedProduct = await Product.findByIdAndUpdate(
             req.params.id,
             { $set: body },
-            { new: true, runValidators: false }
+            { new: true, runValidators: true }
         );
         if (!updatedProduct) {
             return res.status(404).json({ message: 'Product not found' });
@@ -119,7 +126,7 @@ export const updateProduct = async (req: Request, res: Response) => {
         res.status(200).json(updatedProduct);
     } catch (error) {
         console.error('[updateProduct] error:', error);
-        res.status(500).json({ message: 'Error updating product', detail: (error as Error).message });
+        res.status(500).json({ message: 'Error updating product' });
     }
 };
 

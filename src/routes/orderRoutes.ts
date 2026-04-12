@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getOrderHistory, checkoutOrder, getAllOrders, updateOrderStatus, deleteOrder, getMyOrderById, guestCheckoutOrder, trackOrder } from '../controllers/orderController';
 import { adminMiddleware, authMiddleware } from '../middleware/authMiddleware';
+import { guestCheckoutLimit } from '../middleware/security';
 
 const router = Router();
 
@@ -12,8 +13,8 @@ router.delete('/admin/:orderId', authMiddleware, adminMiddleware, deleteOrder);
 // Route to create a new order (checkout)
 router.post('/checkout', authMiddleware, checkoutOrder);
 
-// Guest checkout (no auth required)
-router.post('/guest-checkout', guestCheckoutOrder);
+// Guest checkout (no auth required — rate limited by IP + per-email)
+router.post('/guest-checkout', guestCheckoutLimit, guestCheckoutOrder);
 
 // Public: Track order by ID (no auth required)
 router.get('/track/:orderId', trackOrder);

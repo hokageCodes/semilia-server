@@ -4,6 +4,7 @@ import { paystackWebhook } from '../controllers/paystackWebhookController';
 const router = Router();
 
 // Paystack webhook endpoint
-router.post('/paystack/webhook', paystackWebhook);
+// Mounted at /api/paystack/webhook in app.ts — route matches '/' relative to that prefix
+router.post('/', paystackWebhook);
 
 export default router;
