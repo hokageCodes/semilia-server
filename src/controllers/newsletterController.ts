@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import Newsletter from '../models/Newsletter';
 import { CustomError, ValidationError } from '../utils/CustomError';
 import { z } from 'zod';
+import { sendNewsletterConfirmation } from '../utils/mailer';
 
 const emailSchema = z.object({
     email: z.string().email('Please enter a valid email address'),
@@ -39,6 +40,11 @@ export const subscribe = async (req: Request, res: Response, next: NextFunction)
         }
 
         await Newsletter.create({ email, source });
+
+        // Send confirmation email — fire and forget, don't block response
+        sendNewsletterConfirmation(email).catch((err) =>
+            console.error('[Newsletter] confirmation email failed:', err.message)
+        );
 
         res.status(201).json({
             status: 'success',

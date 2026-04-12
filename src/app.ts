@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import cors from 'cors';
 import { securityMiddleware, corsOptions } from './middleware/security';
 import { connectDB } from './lib/mongodb';
-import wishlistRoutes from './routes/wishlistRoutes';
+// Wishlist routes removed
 import couponRoutes from './routes/couponRoutes';
 import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
@@ -11,9 +11,12 @@ import productRoutes from './routes/productRoutes';
 import orderRoutes from './routes/orderRoutes';
 import errorHandler from './middleware/errorHandler';
 import paystackRoutes from './routes/paystackRoutes';
+import paystackWebhookRoutes from './routes/paystackWebhook';
+import expressRaw from 'express';
 import collectionRoutes from './routes/collectionRoutes';
 import newsletterRoutes from './routes/newsletterRoutes';
 import cartRoutes from './routes/cartRoutes';
+import logbookRoutes from './routes/logbookRoutes';
 
 const app = express();
 
@@ -21,7 +24,14 @@ const app = express();
 securityMiddleware.forEach(mw => app.use(mw));
 // Handle CORS preflight for all routes
 app.options('*', cors(corsOptions));
-// JSON body parser
+
+// Paystack webhook MUST be registered before express.json() so the raw body
+// is captured for HMAC signature verification. express.json() consumes the
+// stream and sets req._body = true, which causes express.raw() to skip — so
+// the order here is critical.
+app.use('/api/paystack/webhook', expressRaw.raw({ type: 'application/json' }), paystackWebhookRoutes);
+
+// JSON body parser (all other routes)
 app.use(express.json());
 
 // Ensure DB is connected before every request (safe for serverless cold starts)
@@ -50,11 +60,12 @@ app.use('/api/users', userRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/paystack', paystackRoutes);
-app.use('/api/wishlist', wishlistRoutes);
+// Wishlist routes removed
 app.use('/api/coupons', couponRoutes);
 app.use('/api/collections', collectionRoutes);
 app.use('/api/newsletter', newsletterRoutes);
 app.use('/api/cart', cartRoutes);
+app.use('/api/logbook', logbookRoutes);
 
 // Error handling middleware
 app.use(errorHandler);

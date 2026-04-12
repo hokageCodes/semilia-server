@@ -1,5 +1,4 @@
 import Order from '../models/Order';
-import OrderItem from '../models/OrderItem';
 
 export const createOrder = async (userId: string, items: any[]) => {
     const totalPrice = items.reduce((total, item) => total + item.price * item.quantity, 0);

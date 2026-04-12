@@ -101,13 +101,25 @@ export const getProductById = async (req: Request, res: Response) => {
 // Update a product
 export const updateProduct = async (req: Request, res: Response) => {
     try {
-        const updatedProduct = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const body = { ...req.body };
+        // Always derive mainImage from images array
+        if (Array.isArray(body.images) && body.images.length > 0) {
+            body.mainImage = body.images[0].url;
+        } else if (Array.isArray(body.images) && body.images.length === 0) {
+            body.mainImage = '';
+        }
+        const updatedProduct = await Product.findByIdAndUpdate(
+            req.params.id,
+            { $set: body },
+            { new: true, runValidators: false }
+        );
         if (!updatedProduct) {
             return res.status(404).json({ message: 'Product not found' });
         }
         res.status(200).json(updatedProduct);
     } catch (error) {
-        res.status(500).json({ message: 'Error updating product' });
+        console.error('[updateProduct] error:', error);
+        res.status(500).json({ message: 'Error updating product', detail: (error as Error).message });
     }
 };
 

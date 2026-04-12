@@ -19,6 +19,7 @@ interface IOrder extends Document {
     shippingFeePending?: boolean;
     discount?: number;
     note?: string;
+    trackingNumber?: string;
     createdAt?: Date;
     updatedAt?: Date;
 }
@@ -37,6 +38,7 @@ const OrderItemSchema: Schema = new Schema({
 
 
 const OrderSchema: Schema = new Schema({
+    orderNumber: { type: String, required: true, unique: true, index: true },
     userId: { type: Schema.Types.ObjectId, required: false, ref: 'User' },
     guestEmail: { type: String },
     items: { type: [OrderItemSchema], required: true },
@@ -50,6 +52,7 @@ const OrderSchema: Schema = new Schema({
     shippingFeePending: { type: Boolean, default: false },
     discount: { type: Number },
     note: { type: String },
+    trackingNumber: { type: String },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });

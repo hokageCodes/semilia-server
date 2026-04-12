@@ -1,13 +1,18 @@
+
 import { Router } from 'express';
-import { register, login } from '../controllers/authController';
+import { register, login, adminLogin, resendWelcome } from '../controllers/authController';
 import { authMiddleware } from '../middleware/authMiddleware';
 import { authRateLimit } from '../middleware/security';
 
 const router = Router();
 
+// Resend welcome email
+router.post('/resend-welcome', authRateLimit, resendWelcome);
+
 // Registration and login (rate-limited)
 router.post('/register', authRateLimit, register);
 router.post('/login', authRateLimit, login);
+router.post('/admin/login', authRateLimit, adminLogin);
 
 // Authenticated user info
 router.get('/me', authMiddleware, (req, res) => {

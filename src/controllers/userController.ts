@@ -1,7 +1,16 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
-import * as userService from '../services/userService';
+import Order from '../models/Order';
+import Cart from '../models/Cart';
 import bcrypt from 'bcryptjs';
+
+async function cascadeDeleteUser(userId: string) {
+    await Promise.all([
+        User.findByIdAndDelete(userId),
+        Order.deleteMany({ userId }),
+        Cart.deleteMany({ userId }),
+    ]);
+}
 
 // User: Get own profile
 export const getUserProfile = async (req: Request, res: Response) => {
@@ -38,12 +47,13 @@ export const updateUserProfile = async (req: Request, res: Response) => {
     }
 };
 
-// User: Delete own account
+// User: Delete own account (cascades orders + cart)
 export const deleteUser = async (req: Request, res: Response) => {
     try {
         const userId = (req as any).user._id;
-        const result = await User.findByIdAndDelete(userId);
-        if (!result) return res.status(404).json({ message: 'User not found' });
+        const existing = await User.findById(userId).lean();
+        if (!existing) return res.status(404).json({ message: 'User not found' });
+        await cascadeDeleteUser(userId.toString());
         res.status(204).send();
     } catch (error) {
         res.status(500).json({ message: 'Server error' });
@@ -108,11 +118,12 @@ export const updateCustomer = async (req: Request, res: Response) => {
     }
 };
 
-// Admin: Delete any user
+// Admin: Delete any user (cascades orders + cart)
 export const deleteCustomer = async (req: Request, res: Response) => {
     try {
-        const user = await User.findByIdAndDelete(req.params.id);
-        if (!user) return res.status(404).json({ message: 'User not found' });
+        const existing = await User.findById(req.params.id).lean();
+        if (!existing) return res.status(404).json({ message: 'User not found' });
+        await cascadeDeleteUser(req.params.id);
         res.status(204).send();
     } catch (error) {
         res.status(500).json({ message: 'Error deleting user' });

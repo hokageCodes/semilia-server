@@ -2,8 +2,12 @@ import { Request, Response } from 'express';
 import Order from '../models/Order';
 import Cart from '../models/Cart';
 import Coupon from '../models/Coupon';
+import User from '../models/User';
 import { markCouponUsed } from './couponController';
 import { getDeliveryFee, isValidDeliveryMode, DELIVERY_OPTIONS } from '../config/delivery';
+import { sendOrderConfirmationEmail, sendAdminOrderNotification, sendShippingFeeConfirmedEmail } from '../services/emailService';
+
+const CLIENT_URL = process.env.FRONTEND_URL || 'https://semilia-client.vercel.app';
 
 // Admin: Get all orders with pagination + filters
 export const getAllOrders = async (req: Request, res: Response) => {
@@ -35,18 +39,61 @@ export const getAllOrders = async (req: Request, res: Response) => {
 export const updateOrderStatus = async (req: Request, res: Response) => {
     try {
         const { orderId } = req.params;
-        const { orderStatus, paymentStatus, shippingFee } = req.body;
+        const { orderStatus, paymentStatus, shippingFee, trackingNumber } = req.body;
         const order = await Order.findById(orderId);
         if (!order) return res.status(404).json({ message: 'Order not found' });
+
+        const wasShippingFeePending = !!order.shippingFeePending;
+
         if (orderStatus) order.orderStatus = orderStatus;
         if (paymentStatus) order.paymentStatus = paymentStatus;
-        if (shippingFee !== undefined && typeof shippingFee === 'number') {
-            order.shippingFee = shippingFee;
-            order.totalPrice = order.totalPrice + shippingFee; // add on top of items total
+        if (trackingNumber !== undefined) order.trackingNumber = trackingNumber.trim() || undefined;
+
+        if (shippingFee !== undefined && typeof shippingFee === 'number' && shippingFee >= 0) {
+            // Replace previous fee rather than stacking: subtract old, add new
+            const previousFee = order.shippingFee ?? 0;
+            order.shippingFee = Math.round(shippingFee);
+            order.totalPrice = Math.round(order.totalPrice - previousFee + shippingFee);
             order.shippingFeePending = false;
         }
+
         await order.save();
         res.status(200).json(order);
+
+        // If shipping fee was just confirmed, email the customer a payment link
+        if (wasShippingFeePending && !order.shippingFeePending) {
+            try {
+                let customerEmail: string | undefined;
+                let customerName: string | undefined;
+                if (order.guestEmail) {
+                    customerEmail = order.guestEmail;
+                    customerName = (order.shippingAddress as any)?.fullName;
+                } else if (order.userId) {
+                    const user = await User.findById(order.userId).select('email firstName').lean();
+                    if (user) {
+                        customerEmail = (user as any).email;
+                        customerName = (order.shippingAddress as any)?.fullName || (user as any).firstName;
+                    }
+                }
+                if (customerEmail) {
+                    const paymentUrl = `${CLIENT_URL}/pay/${order._id.toString()}`;
+                    sendShippingFeeConfirmedEmail({
+                        orderId: order._id.toString(),
+                        customerEmail,
+                        customerName,
+                        items: order.items,
+                        totalPrice: order.totalPrice,
+                        shippingFee: order.shippingFee,
+                        discount: order.discount,
+                        shippingAddress: order.shippingAddress,
+                        deliveryMode: order.deliveryMode,
+                        paymentUrl,
+                    }).catch((err) => console.error('[Order] Shipping fee confirmed email failed:', err));
+                }
+            } catch (err: any) {
+                console.error('[Order] Failed to send shipping fee confirmed email:', err);
+            }
+        }
     } catch (error) {
         res.status(500).json({ message: 'Error updating order' });
     }
@@ -76,9 +123,6 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             const product = item.productId as any;
             if (!product || product.status !== 'active') {
                 return res.status(400).json({ message: 'Product unavailable' });
-            }
-            if (typeof product.countInStock === 'number' && product.countInStock < item.quantity) {
-                return res.status(400).json({ message: `Insufficient stock for ${product.name}` });
             }
         }
         const items = cart.items.map((item: any) => ({
@@ -115,10 +159,14 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             totalPrice = totalPrice - discount;
             appliedCoupon = coupon._id;
         }
-        // Add shipping fee after coupon discount
-        totalPrice = totalPrice + shippingFee;
+        // Add shipping fee after coupon discount, round to whole naira
+        totalPrice = Math.round(totalPrice + shippingFee);
 
+        // Generate secure order number
+        const { generateOrderNumber } = await import('../utils/orderNumber');
+        const orderNumber = await generateOrderNumber(Order);
         const order = new Order({
+            orderNumber,
             userId,
             items,
             totalPrice,
@@ -138,6 +186,30 @@ export const checkoutOrder = async (req: Request, res: Response) => {
         cart.items = [];
         await cart.save();
         res.status(201).json(order);
+
+        // For international orders: send emails immediately at placement (no payment yet)
+        if (shippingFeePending) {
+            const user = await User.findById(userId).select('email firstName').lean();
+            if (user) {
+                const emailData = {
+                    orderId: order._id.toString(),
+                    customerEmail: user.email,
+                    customerName: (order.shippingAddress as any)?.fullName || (user as any).firstName,
+                    items: order.items,
+                    totalPrice: order.totalPrice,
+                    shippingFee: order.shippingFee,
+                    shippingFeePending: true,
+                    discount: order.discount,
+                    shippingAddress: order.shippingAddress,
+                    deliveryMode: order.deliveryMode,
+                    note: (order as any).note,
+                };
+                Promise.all([
+                    sendOrderConfirmationEmail(emailData),
+                    sendAdminOrderNotification(emailData),
+                ]).catch((err) => console.error('[Order] International placement emails failed:', err));
+            }
+        }
     } catch (error) {
         res.status(500).json({ message: 'Error creating order' });
     }
@@ -168,6 +240,30 @@ export const getMyOrderById = async (req: Request, res: Response) => {
 
 export const createOrder = checkoutOrder;
 
+// Public: Track order by ID (no auth — returns safe subset of order data)
+export const trackOrder = async (req: Request, res: Response) => {
+    try {
+        const { orderId } = req.params;
+        if (!orderId || orderId.length < 10) {
+            return res.status(400).json({ message: 'Invalid order ID' });
+        }
+        // Try by orderNumber first, then fallback to _id
+        let order = await Order.findOne({ orderNumber: orderId })
+            .select('_id orderNumber orderStatus paymentStatus items totalPrice discount shippingFee shippingFeePending deliveryMode trackingNumber shippingAddress createdAt updatedAt')
+            .lean();
+        if (!order) {
+            // fallback to MongoDB _id
+            order = await Order.findById(orderId)
+                .select('_id orderNumber orderStatus paymentStatus items totalPrice discount shippingFee shippingFeePending deliveryMode trackingNumber shippingAddress createdAt updatedAt')
+                .lean();
+        }
+        if (!order) return res.status(404).json({ message: 'Order not found' });
+        res.status(200).json(order);
+    } catch (error) {
+        res.status(404).json({ message: 'Order not found' });
+    }
+};
+
 // Guest: Checkout without account
 export const guestCheckoutOrder = async (req: Request, res: Response) => {
     try {
@@ -190,9 +286,6 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
             const product = await Product.findById(entry.productId);
             if (!product || product.status !== 'active') {
                 return res.status(400).json({ message: `Product unavailable` });
-            }
-            if (typeof product.countInStock === 'number' && product.countInStock < entry.quantity) {
-                return res.status(400).json({ message: `Insufficient stock for ${product.name}` });
             }
             items.push({
                 productId: product._id,
@@ -222,10 +315,14 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
             if (discount > totalPrice) discount = totalPrice;
             totalPrice = totalPrice - discount;
         }
-        totalPrice = totalPrice + shippingFee;
+        totalPrice = Math.round(totalPrice + shippingFee);
 
+            // Generate secure order number
+            const { generateOrderNumber } = await import('../utils/orderNumber');
+            const orderNumber = await generateOrderNumber(Order);
         const order = new Order({
-            guestEmail: guestEmail.toLowerCase().trim(),
+                orderNumber,
+                guestEmail: guestEmail.toLowerCase().trim(),
             items,
             totalPrice,
             shippingAddress,
@@ -239,6 +336,27 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
         });
         await order.save();
         res.status(201).json(order);
+
+        // For international orders: send emails immediately at placement (no payment yet)
+        if (shippingFeePending) {
+            const emailData = {
+                orderId: order._id.toString(),
+                customerEmail: order.guestEmail!,
+                customerName: (order.shippingAddress as any)?.fullName,
+                items: order.items,
+                totalPrice: order.totalPrice,
+                shippingFee: order.shippingFee,
+                shippingFeePending: true,
+                discount: order.discount,
+                shippingAddress: order.shippingAddress,
+                deliveryMode: order.deliveryMode,
+                note: (order as any).note,
+            };
+            Promise.all([
+                sendOrderConfirmationEmail(emailData),
+                sendAdminOrderNotification(emailData),
+            ]).catch((err) => console.error('[Order] Guest international placement emails failed:', err));
+        }
     } catch (error) {
         res.status(500).json({ message: 'Error creating guest order' });
     }

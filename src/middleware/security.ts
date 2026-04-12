@@ -18,18 +18,41 @@ export const corsOptions = {
     }
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 };
 
 export const securityMiddleware = [
-  helmet(),
+  helmet({
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+        "script-src": [
+          "'self'",
+          "https://js.paystack.co",
+          "'unsafe-inline'",
+        ],
+        "frame-src": [
+          "'self'",
+          "https://js.paystack.co",
+        ],
+        "img-src": [
+          "'self'",
+          "data:",
+          "https:"
+        ],
+        // Add any other Paystack domains if needed
+      },
+    },
+  }),
   cors(corsOptions),
   rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100,
+    max: 500,
     standardHeaders: true,
     legacyHeaders: false,
+    message: { message: "Too many requests, please try again later." },
   }),
   mongoSanitize(),
 ];

@@ -5,6 +5,8 @@ export interface ICollection extends Document {
   description?: string;
   bannerImage?: string;
   season?: string;
+  createdBy?: mongoose.Types.ObjectId;
+  updatedBy?: mongoose.Types.ObjectId;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -14,8 +16,8 @@ const CollectionSchema = new Schema<ICollection>({
   description: { type: String },
   bannerImage: { type: String },
   season: { type: String },
-  createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
-  updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  createdBy: { type: Schema.Types.ObjectId, ref: 'User' } as any,
+  updatedBy: { type: Schema.Types.ObjectId, ref: 'User' } as any,
 }, { timestamps: true });
 
 const Collection = mongoose.model<ICollection>('Collection', CollectionSchema);

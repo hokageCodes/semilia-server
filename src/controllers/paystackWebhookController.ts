@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { Request, Response } from 'express';
 import Order from '../models/Order';
-import Product from '../models/Product';
+import User from '../models/User';
 import axios from 'axios';
 import { sendOrderConfirmationEmail, sendAdminOrderNotification } from '../services/emailService';
 
@@ -13,9 +13,11 @@ export const paystackWebhook = async (req: Request, res: Response) => {
     .update(req.body)
     .digest('hex');
   if (hash !== req.headers['x-paystack-signature']) {
+    console.error('[Webhook] Invalid signature', { received: req.headers['x-paystack-signature'], computed: hash });
     return res.status(401).json({ message: 'Invalid signature' });
   }
   const event = JSON.parse(req.body.toString());
+  console.log('[Webhook] Event received:', event.event, event.data.reference);
   if (event.event === 'charge.success') {
     const reference = event.data.reference;
     // Verify transaction with Paystack
@@ -26,44 +28,25 @@ export const paystackWebhook = async (req: Request, res: Response) => {
         // Idempotency: Only update if not already paid
         const order = await Order.findOne({ _id: event.data.metadata.orderId });
         if (order && order.paymentStatus !== 'paid') {
-          // Deduct stock for each item (variant-aware)
-          for (const item of order.items) {
-            const product = await Product.findById(item.productId);
-            if (!product) continue;
-            // Deduct from countInStock (global)
-            if (typeof product.countInStock === 'number') {
-              product.countInStock = Math.max(0, product.countInStock - item.quantity);
-            }
-            // Deduct from variant stock if applicable
-            if (item.variant && product.variants && Array.isArray(product.variants)) {
-              for (const variantDef of product.variants) {
-                if (variantDef.options && Array.isArray(variantDef.options)) {
-                  for (const option of variantDef.options) {
-                    // Match by value (e.g., size or color)
-                    if (
-                      (item.variant[variantDef.name] &&
-                        option.value === item.variant[variantDef.name]) &&
-                      typeof option.stock === 'number'
-                    ) {
-                      option.stock = Math.max(0, option.stock - item.quantity);
-                    }
-                  }
-                }
-              }
-            }
-            await product.save();
-          }
           order.paymentStatus = 'paid';
           order.orderStatus = 'processing';
           await order.save();
+          console.log('[Webhook] Order marked as paid:', order._id);
 
-          // Send emails (non-blocking — don't fail webhook on email error)
-          const customerEmail: string =
-            (order as any).guestEmail ||
-            verifyRes.data.data.customer?.email ||
-            '';
+          // Resolve customer email: guest email > registered user DB lookup > Paystack fallback
+          let customerEmail: string = (order as any).guestEmail || '';
+          if (!customerEmail && order.userId) {
+            const user = await User.findById(order.userId).select('email').lean();
+            customerEmail = (user as any)?.email || '';
+          }
+          if (!customerEmail) {
+            customerEmail = verifyRes.data.data.customer?.email || '';
+          }
 
           if (customerEmail) {
+            // International orders already got "Order Confirmed" at placement —
+            // use "Payment Received" subject so the customer isn't confused by a duplicate
+            const isInternational = order.deliveryMode === 'international';
             const emailData = {
               orderId: order._id.toString(),
               customerEmail,
@@ -71,21 +54,27 @@ export const paystackWebhook = async (req: Request, res: Response) => {
               items: order.items,
               totalPrice: order.totalPrice,
               shippingFee: order.shippingFee,
-              shippingFeePending: order.shippingFeePending,
+              shippingFeePending: false,
               discount: order.discount,
               shippingAddress: order.shippingAddress,
               deliveryMode: order.deliveryMode,
               note: (order as any).note,
               reference,
+              ...(isInternational && {
+                subjectOverride: `Payment Received — ${order._id.toString().slice(-8).toUpperCase()}`,
+              }),
             };
             Promise.all([
               sendOrderConfirmationEmail(emailData),
               sendAdminOrderNotification(emailData),
-            ]).catch((emailErr) => console.error('Email send failed:', emailErr));
+            ])
+              .then(() => console.log('[Webhook] Emails sent for order', order._id))
+              .catch((emailErr) => console.error('[Webhook] Email send failed:', emailErr));
           }
         }
       }
     } catch (err) {
+      console.error('[Webhook] Verification failed:', err);
       return res.status(500).json({ message: 'Verification failed' });
     }
   }
