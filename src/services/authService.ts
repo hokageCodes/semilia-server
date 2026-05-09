@@ -32,7 +32,9 @@ export const registerUser = async (userData: {
 };
 
 export const loginUser = async (email: string, password: string) => {
-    const user = await User.findOne({ email }).select('+password +emailVerified');
+    const user = await User.findOne({ email })
+        .collation({ locale: 'en', strength: 2 })
+        .select('+password +emailVerified');
     if (!user) {
         throw new CustomError('Invalid email or password', 401);
     }

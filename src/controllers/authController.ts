@@ -20,10 +20,19 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
             return next(new ValidationError(parsed.error.issues.map(e => e.message).join(', ')));
         }
         const { user, code } = await registerUser(parsed.data);
-        // Send verification code (non-blocking)
-        sendVerificationEmail(user.email, user.name || '', code).catch(
-            logAuthEmailFailure('Verification email failed'),
-        );
+        // Must await on serverless (e.g. Vercel): the invocation freezes after res.json()
+        // and fire-and-forget email sends never complete.
+        try {
+            await sendVerificationEmail(user.email, user.name || '', code);
+        } catch (err) {
+            logAuthEmailFailure('Verification email failed (register)')(err);
+            return res.status(503).json({
+                status: 'error',
+                message:
+                    'Account was created but we could not send the verification email. Please use "Resend code" from the login page.',
+                email: user.email,
+            });
+        }
         res.status(201).json({
             status: 'success',
             message: 'Account created. Check your email for a verification code.',
@@ -40,7 +49,8 @@ export const verifyEmail = async (req: Request, res: Response, next: NextFunctio
         const { email, code } = req.body;
         if (!email || !code) return res.status(400).json({ message: 'Email and code are required.' });
 
-        const user = await User.findOne({ email })
+        const user = await User.findOne({ email: String(email).trim() })
+            .collation({ locale: 'en', strength: 2 })
             .select('+emailVerificationCode +emailVerificationExpiry +emailVerified');
 
         // Use the same error for "no user" and "already verified" — don't reveal account state
@@ -62,8 +72,11 @@ export const verifyEmail = async (req: Request, res: Response, next: NextFunctio
         user.emailVerificationExpiry = undefined;
         await user.save();
 
-        // Send welcome email
-        sendWelcomeEmail(user.email, user.name || '').catch(logAuthEmailFailure('Welcome email failed'));
+        try {
+            await sendWelcomeEmail(user.email, user.name || '');
+        } catch (err) {
+            logAuthEmailFailure('Welcome email failed')(err);
+        }
 
         // Return token so the client can auto-login
         const secret = process.env.JWT_SECRET!;
@@ -93,7 +106,8 @@ export const resendVerification = async (req: Request, res: Response, next: Next
         // This prevents email enumeration via different response codes/messages.
         const GENERIC_OK = { status: 'success', message: 'If that email is registered and unverified, a new code has been sent.' };
 
-        const user = await User.findOne({ email })
+        const user = await User.findOne({ email: String(email).trim() })
+            .collation({ locale: 'en', strength: 2 })
             .select('+emailVerificationCode +emailVerificationExpiry +emailVerified');
 
         if (!user || user.emailVerified) {
@@ -105,9 +119,11 @@ export const resendVerification = async (req: Request, res: Response, next: Next
         user.emailVerificationExpiry = new Date(Date.now() + 15 * 60 * 1000);
         await user.save();
 
-        sendVerificationEmail(user.email, user.name || '', code).catch(
-            logAuthEmailFailure('Verification email failed (resend)'),
-        );
+        try {
+            await sendVerificationEmail(user.email, user.name || '', code);
+        } catch (err) {
+            logAuthEmailFailure('Verification email failed (resend)')(err);
+        }
         res.status(200).json(GENERIC_OK);
     } catch (error) {
         next(error);
@@ -169,7 +185,10 @@ export const resendWelcome = async (req: Request, res: Response, next: NextFunct
     try {
         const { email } = req.body;
         if (!email) return res.status(400).json({ message: 'Email is required' });
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email: String(email).trim() }).collation({
+            locale: 'en',
+            strength: 2,
+        });
         if (!user) return res.status(404).json({ message: 'User not found' });
         await sendWelcomeEmail(user.email, user.name || '');
         res.json({ status: 'success', message: 'Welcome email resent' });
