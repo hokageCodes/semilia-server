@@ -5,7 +5,6 @@ import {
     updateProduct, 
     deleteProduct, 
     getAllProducts, 
-    updateProductStock 
 } from '../controllers/productController';
 import { authMiddleware, adminMiddleware } from '../middleware/authMiddleware';
 import { validateProduct } from '../utils/validators';
@@ -13,9 +12,6 @@ import { upload, uploadToCloudinary } from '../middleware/imageUpload';
 import { createReview, getProductReviews, deleteReview } from '../controllers/reviewController';
 
 const router = Router();
-
-// Admin: Update product and variant stock
-router.patch('/:id/stock', authMiddleware, adminMiddleware, updateProductStock);
 
 // Image upload endpoints (admin/shop owner only)
 // Secure, validated, optimized single image upload

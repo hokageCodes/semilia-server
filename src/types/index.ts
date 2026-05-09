@@ -12,7 +12,6 @@ export interface IAddress {
 
 export interface IVariantOption {
     value: string;
-    stock?: number;
 }
 
 export interface IVariant {
@@ -26,6 +25,8 @@ export interface IOrderItem {
     productSnapshot?: any;
     quantity: number;
     price: number;
+    /** Set when the product had preorder enabled at checkout */
+    isPreorder?: boolean;
     variant?: {
         size?: string;
         color?: string;

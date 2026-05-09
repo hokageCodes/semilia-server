@@ -1,38 +1,6 @@
 import { Request, Response } from 'express';
 import Product from '../models/Product';
 
-// Admin: Update product and variant stock
-export const updateProductStock = async (req: Request, res: Response) => {
-    try {
-        const { countInStock, variants } = req.body;
-        const product = await Product.findById(req.params.id);
-        if (!product) {
-            return res.status(404).json({ message: 'Product not found' });
-        }
-        if (typeof countInStock === 'number') {
-            product.countInStock = countInStock;
-        }
-        // Update variant stock if provided
-        if (Array.isArray(variants)) {
-            for (const variantUpdate of variants) {
-                const variant = product.variants.find(v => v.name === variantUpdate.name);
-                if (variant && Array.isArray(variant.options) && Array.isArray(variantUpdate.options)) {
-                    for (const optionUpdate of variantUpdate.options) {
-                        const option = variant.options.find(o => o.value === optionUpdate.value);
-                        if (option && typeof optionUpdate.stock === 'number') {
-                            option.stock = optionUpdate.stock;
-                        }
-                    }
-                }
-            }
-        }
-        await product.save();
-        res.status(200).json(product);
-    } catch (error) {
-        res.status(500).json({ message: 'Error updating stock' });
-    }
-};
-
 // Create a new product
 export const createProduct = async (req: Request, res: Response) => {
     try {
@@ -66,7 +34,7 @@ export const getAllProducts = async (req: Request, res: Response) => {
         const skip = (Number(page) - 1) * safeLimit;
 
         // Whitelist sortBy to prevent arbitrary field injection
-        const SORTABLE_FIELDS = new Set(['price', 'createdAt', 'name', 'countInStock', 'rating', 'purchaseCount']);
+        const SORTABLE_FIELDS = new Set(['price', 'createdAt', 'name', 'rating', 'purchaseCount', 'soldOut']);
         const sort: any = {};
         if (sortBy && SORTABLE_FIELDS.has(sortBy as string)) {
             sort[sortBy as string] = sortOrder === 'asc' ? 1 : -1;

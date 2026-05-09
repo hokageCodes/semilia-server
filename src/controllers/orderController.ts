@@ -12,6 +12,7 @@ import {
     sendOrderPendingPaymentEmail,
     sendOrderStatusUpdateEmail,
 } from '../services/emailService';
+import { assertProductPurchasable } from '../utils/productAvailability';
 
 const CLIENT_URL = process.env.FRONTEND_URL || 'https://semilia-client.vercel.app';
 
@@ -175,26 +176,30 @@ export const checkoutOrder = async (req: Request, res: Response) => {
         }
         for (const item of cart.items) {
             const product = item.productId as any;
-            if (!product || product.status !== 'active') {
-                return res.status(400).json({ message: `"${product?.name ?? 'A product'}" is no longer available` });
-            }
-            if (product.countInStock < item.quantity) {
-                return res.status(400).json({ message: `"${product.name}" has insufficient stock (${product.countInStock} available)` });
+            const check = assertProductPurchasable(product);
+            if (!check.ok) {
+                return res.status(400).json({ message: check.message });
             }
         }
-        const items = cart.items.map((item: any) => ({
-            productId: item.productId._id,
-            productSnapshot: {
-                name: item.productId.name,
-                price: item.productId.price,
-                mainImage: item.productId.mainImage,
-                brand: item.productId.brand,
-                category: item.productId.category,
-            },
-            quantity: item.quantity,
-            price: item.productId.price,
-            variant: item.variant,
-        }));
+        const items = cart.items.map((item: any) => {
+            const product = item.productId;
+            const check = assertProductPurchasable(product);
+            const isPreorder = check.ok ? check.isPreorder : false;
+            return {
+                productId: product._id,
+                productSnapshot: {
+                    name: product.name,
+                    price: product.price,
+                    mainImage: product.mainImage,
+                    brand: product.brand,
+                    category: product.category,
+                },
+                quantity: item.quantity,
+                price: product.price,
+                variant: item.variant,
+                isPreorder,
+            };
+        });
         // Delivery fee — calculated server-side, never trusted from client
         const deliveryMode = req.body.deliveryMode as string;
         if (!deliveryMode || !isValidDeliveryMode(deliveryMode)) {
@@ -249,12 +254,6 @@ export const checkoutOrder = async (req: Request, res: Response) => {
             ...(req.body.note ? { note: req.body.note } : {}),
         });
         await order.save();
-        // Atomically decrement stock for each item now that the order is confirmed
-        await Promise.all(
-            items.map((item: any) =>
-                Product.findByIdAndUpdate(item.productId, { $inc: { countInStock: -item.quantity } }),
-            ),
-        );
         cart.items = [];
         await cart.save();
         res.status(201).json(order);
@@ -393,28 +392,26 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
             return res.status(429).json({ message: 'Too many orders placed with this email recently. Please try again later or create an account.' });
         }
 
-        // Fetch products server-side to build snapshots, verify prices, and check stock
         const items: any[] = [];
         for (const entry of cartItems) {
             const product = await Product.findById(entry.productId);
-            if (!product || product.status !== 'active') {
-                return res.status(400).json({ message: `"${product?.name ?? 'A product'}" is no longer available` });
-            }
-            if (product.countInStock < entry.quantity) {
-                return res.status(400).json({ message: `"${product.name}" has insufficient stock (${product.countInStock} available)` });
+            const check = assertProductPurchasable(product as any);
+            if (!check.ok) {
+                return res.status(400).json({ message: check.message });
             }
             items.push({
-                productId: product._id,
+                productId: product!._id,
                 productSnapshot: {
-                    name: product.name,
-                    price: product.price,
-                    mainImage: product.mainImage,
-                    brand: product.brand,
-                    category: product.category,
+                    name: product!.name,
+                    price: product!.price,
+                    mainImage: product!.mainImage,
+                    brand: product!.brand,
+                    category: product!.category,
                 },
                 quantity: entry.quantity,
-                price: product.price,
+                price: product!.price,
                 variant: entry.variant,
+                isPreorder: check.isPreorder,
             });
         }
 
@@ -462,12 +459,6 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
             ...(note ? { note } : {}),
         });
         await order.save();
-        // Atomically decrement stock now that the order is confirmed
-        await Promise.all(
-            items.map((item: any) =>
-                Product.findByIdAndUpdate(item.productId, { $inc: { countInStock: -item.quantity } }),
-            ),
-        );
         res.status(201).json(order);
 
         // For international orders: send emails immediately at placement (no payment yet)

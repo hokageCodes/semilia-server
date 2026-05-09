@@ -1,6 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-
 import { IVariant } from '../types';
 
 interface IImage {
@@ -29,7 +28,10 @@ export interface IProduct extends Document {
     price: number;
     originalPrice?: number;
     discount?: number;
-    countInStock: number;
+    /** When true, show sold-out messaging. Purchase is blocked unless preorderAvailable. */
+    soldOut: boolean;
+    /** When true, orders are treated as preorders (fulfillment later). */
+    preorderAvailable: boolean;
     rating: number;
     numReviews: number;
     isFeatured: boolean;
@@ -38,8 +40,6 @@ export interface IProduct extends Document {
     metaTitle?: string;
     metaDescription?: string;
     variants: IVariant[];
-    lowStockThreshold?: number;
-    trackInventory?: boolean;
     viewCount?: number;
     purchaseCount?: number;
     tags?: string[];
@@ -50,7 +50,6 @@ export interface IProduct extends Document {
     reviews: mongoose.Types.ObjectId[];
     createdAt?: Date;
     updatedAt?: Date;
-    isInStock(quantity?: number): boolean;
 }
 
 const ProductSchema: Schema<IProduct> = new Schema({
@@ -72,7 +71,8 @@ const ProductSchema: Schema<IProduct> = new Schema({
     },
     originalPrice: { type: Number, min: [0, 'Original price cannot be negative'] },
     discount: { type: Number, min: [0, 'Discount cannot be negative'], max: [100, 'Discount cannot exceed 100%'], default: 0 },
-    countInStock: { type: Number, default: 0 },
+    soldOut: { type: Boolean, default: false, index: true },
+    preorderAvailable: { type: Boolean, default: false },
     rating: { type: Number, default: 0 },
     numReviews: { type: Number, default: 0 },
     isFeatured: { type: Boolean, default: false, index: true },
@@ -86,14 +86,11 @@ const ProductSchema: Schema<IProduct> = new Schema({
             options: [
                 {
                     value: { type: String, required: true, trim: true },
-                    stock: { type: Number, default: 0 },
-                }
+                },
             ],
             required: { type: Boolean, default: false },
         },
     ],
-    lowStockThreshold: { type: Number, default: 10 },
-    trackInventory: { type: Boolean, default: true },
     viewCount: { type: Number, default: 0 },
     purchaseCount: { type: Number, default: 0 },
     tags: [{ type: String }],
@@ -109,20 +106,17 @@ const ProductSchema: Schema<IProduct> = new Schema({
     reviews: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Review' }],
 }, { timestamps: true });
 
-// Indexes
 ProductSchema.index({ isFeatured: 1, createdAt: -1 });
 ProductSchema.index({ 'category.main': 1, 'category.sub': 1 });
 ProductSchema.index({ price: 1 });
 ProductSchema.index({ rating: -1 });
 ProductSchema.index({ name: 'text', description: 'text', tags: 'text' });
-ProductSchema.index({ countInStock: 1 });
 ProductSchema.index({ createdAt: -1 });
 ProductSchema.index({ status: 1 });
 ProductSchema.index({ tags: 1 });
 ProductSchema.index({ viewCount: -1 });
 ProductSchema.index({ purchaseCount: -1 });
 
-// Pre-save middleware
 ProductSchema.pre('save', function () {
     if (this.images && this.images.length > 0 && !this.mainImage) {
         this.mainImage = (this.images[0] as any).url;
@@ -139,10 +133,6 @@ ProductSchema.pre('save', function () {
         this.discount = Math.round(((this.originalPrice - this.price) / this.originalPrice) * 100);
     }
 });
-
-ProductSchema.methods.isInStock = function (quantity = 1) {
-    return this.countInStock >= quantity;
-};
 
 const Product = mongoose.model<IProduct>('Product', ProductSchema);
 export default Product;

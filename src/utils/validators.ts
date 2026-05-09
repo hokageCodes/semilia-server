@@ -23,7 +23,8 @@ export const productSchema = z.object({
   brand: z.string().optional(),
   price: z.number().positive('Price must be a positive number'),
   originalPrice: z.number().optional(),
-  countInStock: z.number().int().nonnegative('Stock must be a non-negative integer'),
+  soldOut: z.boolean().optional(),
+  preorderAvailable: z.boolean().optional(),
   category: z.object({
     main: z.enum(['Women', 'Men', 'Accessories', 'Kids']),
     sub: z.string().min(1, 'Sub-category is required'),
@@ -39,7 +40,6 @@ export const productSchema = z.object({
     name: z.string().min(1, 'Variant name is required'),
     options: z.array(z.object({
       value: z.string().min(1),
-      stock: z.number().optional(),
     })).min(1, 'At least one option required'),
     required: z.boolean().optional(),
   })).optional(),

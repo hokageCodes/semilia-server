@@ -48,6 +48,7 @@ const OrderItemSchema: Schema = new Schema({
     productSnapshot: { type: Schema.Types.Mixed, required: true },
     quantity: { type: Number, required: true },
     price: { type: Number, required: true },
+    isPreorder: { type: Boolean, default: false },
     variant: {
         size: { type: String },
         color: { type: String },
