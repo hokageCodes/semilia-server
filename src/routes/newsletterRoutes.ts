@@ -2,7 +2,7 @@ import { Router } from 'express';
 import {
     subscribe,
     unsubscribe,
-    checkStatus,
+    getMyNewsletterStatus,
     getAllSubscribers,
     deleteSubscriber,
     exportCSV,
@@ -15,7 +15,7 @@ const router = Router();
 // Public
 router.post('/subscribe', authRateLimit, subscribe);
 router.post('/unsubscribe', authRateLimit, unsubscribe);
-router.get('/check', checkStatus);
+router.get('/me-status', authMiddleware, getMyNewsletterStatus);
 
 // Admin-protected
 router.get('/', authMiddleware, adminMiddleware, getAllSubscribers);

@@ -5,6 +5,7 @@ import { registerUser, loginUser, generateVerificationCode } from '../services/a
 import { sendWelcomeEmail, sendVerificationEmail } from '../utils/mailer';
 import { userRegistrationSchema, userLoginSchema } from '../utils/validators';
 import { ValidationError, CustomError } from '../utils/CustomError';
+import { setAuthCookie, shouldIncludeJwtInResponseBody } from '../utils/authCookie';
 
 function logAuthEmailFailure(label: string) {
     return (err: unknown) => {
@@ -85,10 +86,11 @@ export const verifyEmail = async (req: Request, res: Response, next: NextFunctio
             secret,
             { expiresIn: '7d' },
         );
+        setAuthCookie(res, token);
         res.status(200).json({
             status: 'success',
             message: 'Email verified.',
-            token,
+            ...(shouldIncludeJwtInResponseBody() && { token }),
             user: { _id: user._id, name: user.name, email: user.email, role: user.role },
         });
     } catch (error) {
@@ -139,10 +141,11 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
         }
         const { email, password } = parsed.data;
         const { token, user } = await loginUser(email, password);
+        setAuthCookie(res, token);
         res.status(200).json({
             status: 'success',
             message: 'Login successful',
-            token,
+            ...(shouldIncludeJwtInResponseBody() && { token }),
             user: { _id: user._id, name: user.name, email: user.email, role: user.role },
         });
     } catch (error: any) {
@@ -169,10 +172,11 @@ export const adminLogin = async (req: Request, res: Response, next: NextFunction
         if (user.role !== 'admin') {
             return res.status(403).json({ message: 'Access denied. Admins only.' });
         }
+        setAuthCookie(res, token);
         res.status(200).json({
             status: 'success',
             message: 'Login successful',
-            token,
+            ...(shouldIncludeJwtInResponseBody() && { token }),
             user: { _id: user._id, name: user.name, email: user.email, role: user.role },
         });
     } catch (error) {

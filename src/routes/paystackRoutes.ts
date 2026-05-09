@@ -1,7 +1,10 @@
 import express from 'express';
 import { initializePaystackPayment, payOrder, verifyPaystackPayment } from '../controllers/paystackController';
+import { paystackRateLimit } from '../middleware/security';
 
 const router = express.Router();
+
+router.use(paystackRateLimit);
 
 // POST /api/paystack/initialize
 router.post('/initialize', initializePaystackPayment);

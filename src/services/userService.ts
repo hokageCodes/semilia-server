@@ -21,7 +21,7 @@ const deleteUser = async (userId: string) => {
 };
 
 const authenticateUser = async (email: string, password: string) => {
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select('+password');
     if (user && await compare(password, user.password)) {
         const token = sign({ id: user._id, email: user.email }, process.env.JWT_SECRET || '', { expiresIn: '1h' });
         return { user: { id: user._id, email: user.email }, token };

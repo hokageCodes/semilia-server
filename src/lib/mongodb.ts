@@ -24,5 +24,7 @@ export async function connectDB() {
   });
 
   isConnected = true;
-  console.log('MongoDB connected successfully');
+  if (process.env.NODE_ENV !== 'production') {
+    console.log('MongoDB connected successfully');
+  }
 }

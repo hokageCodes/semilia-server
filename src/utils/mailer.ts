@@ -66,7 +66,9 @@ export async function sendMail({
         throw new Error(`Resend error (${error.name}): ${error.message}`);
     }
 
-    console.log('[Resend] Sent:', { to: recipient, subject, id: data?.id });
+    if (process.env.NODE_ENV !== 'production') {
+        console.log('[Resend] Sent:', { to: recipient, subject, id: data?.id });
+    }
 }
 
 export async function sendNewsletterConfirmation(to: string, link?: string) {

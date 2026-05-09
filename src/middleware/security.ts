@@ -42,6 +42,8 @@ export const securityMiddleware = [
           "data:",
           "https:"
         ],
+        "object-src": ["'none'"],
+        "base-uri": ["'self'"],
         // Add any other Paystack domains if needed
       },
     },
@@ -67,6 +69,32 @@ export const authRateLimit = rateLimit({
     status: 'error',
     statusCode: 429,
     message: 'Too many attempts. Please wait 15 minutes and try again.',
+  },
+});
+
+// Public endpoints that accept identifiers or emails (tracking, newsletter status).
+export const publicLookupRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    statusCode: 429,
+    message: 'Too many requests. Please try again in a few minutes.',
+  },
+});
+
+// Paystack (initialize / verify / pay-order) — tighter than global limit; still allows retries.
+export const paystackRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    statusCode: 429,
+    message: 'Too many payment requests. Please wait a few minutes and try again.',
   },
 });
 

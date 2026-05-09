@@ -2,6 +2,11 @@ import axios from 'axios';
 import { Request, Response } from 'express';
 import Order from '../models/Order';
 import User from '../models/User';
+import { orderIdFromPaystackTx } from '../utils/paystackMetadata';
+
+/** Same response for missing order + email mismatch — reduces order/email enumeration. */
+const PAYMENT_INIT_DENIED =
+  'Could not start payment. Check the order ID and the email address used at checkout.';
 
 // ── Shared helper ──────────────────────────────────────────────────────────────
 
@@ -55,7 +60,7 @@ export const initializePaystackPayment = async (req: Request, res: Response) => 
     }
 
     const order = await Order.findById(orderId).lean();
-    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (!order) return res.status(404).json({ message: PAYMENT_INIT_DENIED });
     if (order.paymentStatus === 'paid') {
       return res.status(400).json({ message: 'This order has already been paid' });
     }
@@ -63,7 +68,7 @@ export const initializePaystackPayment = async (req: Request, res: Response) => 
     // Verify the caller owns this order — prevents one user paying for another's order
     const orderEmail = await resolveOrderEmail(order);
     if (!orderEmail || orderEmail.toLowerCase() !== email.toLowerCase().trim()) {
-      return res.status(403).json({ message: 'The email address does not match this order' });
+      return res.status(404).json({ message: PAYMENT_INIT_DENIED });
     }
 
     // Use the server-stored total — client-provided amount is intentionally ignored
@@ -123,8 +128,12 @@ export const verifyPaystackPayment = async (req: Request, res: Response) => {
 
     // Ensure this reference was issued for this specific order — prevents a ₦1
     // payment reference from being used to mark a ₦50,000 order as paid.
-    const metaOrderId = tx.metadata?.orderId ?? tx.metadata?.custom_fields?.find((f: any) => f.variable_name === 'orderId')?.value;
-    if (metaOrderId && metaOrderId !== orderId) {
+    const metaOrderId = orderIdFromPaystackTx(tx);
+    if (!metaOrderId) {
+      console.error('[verifyPayment] Missing orderId in Paystack transaction metadata', { orderId });
+      return res.status(403).json({ message: 'This payment reference does not belong to the specified order' });
+    }
+    if (metaOrderId !== orderId) {
       console.error('[verifyPayment] Reference/order mismatch:', { metaOrderId, orderId });
       return res.status(403).json({ message: 'This payment reference does not belong to the specified order' });
     }
@@ -136,7 +145,14 @@ export const verifyPaystackPayment = async (req: Request, res: Response) => {
       await order.save();
     }
 
-    res.status(200).json({ status: 'success', order });
+    const orderPublic = {
+      _id: order._id.toString(),
+      orderNumber: order.orderNumber,
+      paymentStatus: order.paymentStatus,
+      orderStatus: order.orderStatus,
+      totalPrice: order.totalPrice,
+    };
+    res.status(200).json({ status: 'success', order: orderPublic });
   } catch (err: any) {
     console.error('[verifyPayment]', err?.response?.data || err.message);
     res.status(500).json({ message: 'Verification failed' });
@@ -154,7 +170,7 @@ export const payOrder = async (req: Request, res: Response) => {
     }
 
     const order = await Order.findById(orderId).lean();
-    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (!order) return res.status(404).json({ message: PAYMENT_INIT_DENIED });
     if (order.paymentStatus === 'paid') {
       return res.status(400).json({ message: 'This order has already been paid' });
     }
@@ -164,7 +180,7 @@ export const payOrder = async (req: Request, res: Response) => {
 
     const orderEmail = await resolveOrderEmail(order);
     if (!orderEmail || orderEmail.toLowerCase() !== email.toLowerCase().trim()) {
-      return res.status(403).json({ message: 'The email address does not match this order' });
+      return res.status(404).json({ message: PAYMENT_INIT_DENIED });
     }
 
     const paystackAmount = Math.round((order as any).totalPrice * 100);

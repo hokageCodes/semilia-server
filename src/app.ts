@@ -1,7 +1,11 @@
 import './config/environment';
+import { assertProductionSecrets } from './config/environment';
+
+assertProductionSecrets();
 import express, { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import { securityMiddleware, corsOptions } from './middleware/security';
 import { connectDB } from './lib/mongodb';
 // Wishlist routes removed
@@ -35,6 +39,7 @@ app.use('/api/paystack/webhook', expressRaw.raw({ type: 'application/json' }), p
 
 // JSON body parser (all other routes)
 app.use(express.json());
+app.use(cookieParser());
 
 // Ensure DB is connected before every request (safe for serverless cold starts)
 app.use(async (_req: Request, res: Response, next: NextFunction) => {
@@ -42,18 +47,29 @@ app.use(async (_req: Request, res: Response, next: NextFunction) => {
     await connectDB();
     next();
   } catch (err) {
-    res.status(503).json({ message: 'Database unavailable', error: err });
+    const isDev = process.env.NODE_ENV !== 'production';
+    res.status(503).json({
+      message: 'Database unavailable',
+      ...(isDev && { error: err instanceof Error ? err.message : String(err) }),
+    });
   }
 });
 
-// Health check
+// Health check — production omits email/config fingerprint (dev keeps detail for debugging)
 app.get('/api/health', (_req: Request, res: Response) => {
-  const emailFrom = process.env.EMAIL_FROM?.trim();
-  res.json({
+  const isProd = process.env.NODE_ENV === 'production';
+  const base = {
     status: 'ok',
     timestamp: new Date().toISOString(),
-    env: process.env.NODE_ENV ?? 'development',
     db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+  };
+  if (isProd) {
+    return res.json(base);
+  }
+  const emailFrom = process.env.EMAIL_FROM?.trim();
+  return res.json({
+    ...base,
+    env: process.env.NODE_ENV ?? 'development',
     email: {
       resendApiKeyConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
       fromAddress: emailFrom || 'Semilia <onboarding@resend.dev>',

@@ -1,5 +1,15 @@
 import { Request, Response } from 'express';
+import { z } from 'zod';
 import Logbook from '../models/Logbook';
+
+const logbookCreateSchema = z.object({
+    image: z.string().url().max(2048),
+    caption: z.string().trim().min(1).max(2000),
+    order: z.number().optional(),
+    isActive: z.boolean().optional(),
+});
+
+const logbookUpdateSchema = logbookCreateSchema.partial();
 
 // Public — returns up to 5 active entries sorted by order
 export const getActiveEntries = async (_req: Request, res: Response) => {
@@ -35,7 +45,11 @@ export const getEntryById = async (req: Request, res: Response) => {
 
 export const createEntry = async (req: Request, res: Response) => {
     try {
-        const entry = new Logbook(req.body);
+        const parsed = logbookCreateSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({ message: parsed.error.issues.map((i) => i.message).join(', ') });
+        }
+        const entry = new Logbook(parsed.data);
         await entry.save();
         res.status(201).json(entry);
     } catch {
@@ -45,7 +59,14 @@ export const createEntry = async (req: Request, res: Response) => {
 
 export const updateEntry = async (req: Request, res: Response) => {
     try {
-        const entry = await Logbook.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const parsed = logbookUpdateSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({ message: parsed.error.issues.map((i) => i.message).join(', ') });
+        }
+        if (Object.keys(parsed.data).length === 0) {
+            return res.status(400).json({ message: 'No valid fields to update' });
+        }
+        const entry = await Logbook.findByIdAndUpdate(req.params.id, parsed.data, { new: true });
         if (!entry) return res.status(404).json({ message: 'Entry not found' });
         res.status(200).json(entry);
     } catch {

@@ -1,9 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User';
+import { AUTH_COOKIE_NAME } from '../utils/authCookie';
 
 export const authMiddleware = async (req: Request, res: Response, next: NextFunction) => {
-    const token = req.header('Authorization')?.replace('Bearer ', '');
+    const token =
+        req.header('Authorization')?.replace('Bearer ', '') ||
+        (req.cookies?.[AUTH_COOKIE_NAME] as string | undefined);
 
     if (!token) {
         return res.status(401).json({ message: 'Access denied. No token provided.' });
@@ -23,8 +26,8 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
 
         (req as any).user = user;
         next();
-    } catch (error) {
-        return res.status(400).json({ message: 'Invalid token.' });
+    } catch {
+        return res.status(401).json({ message: 'Invalid token.' });
     }
 };
 

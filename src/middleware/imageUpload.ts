@@ -35,7 +35,8 @@ export const uploadToCloudinary = async (req: Request, res: Response, next: Next
       },
       (error, result) => {
         if (error || !result) {
-          return res.status(500).json({ message: 'Cloudinary upload failed', error });
+          console.error('[Cloudinary] upload_stream failed:', error);
+          return res.status(500).json({ message: 'Cloudinary upload failed' });
         }
         (req as any).cloudinaryUrl = result.secure_url;
         (req as any).cloudinaryPublicId = result.public_id;
@@ -44,6 +45,7 @@ export const uploadToCloudinary = async (req: Request, res: Response, next: Next
     );
     streamifier.createReadStream(req.file.buffer).pipe(stream);
   } catch (error) {
-    return res.status(500).json({ message: 'Cloudinary upload error', error });
+    console.error('[Cloudinary] upload error:', error);
+    return res.status(500).json({ message: 'Cloudinary upload error' });
   }
 };

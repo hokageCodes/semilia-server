@@ -9,6 +9,10 @@ const emailSchema = z.object({
     source: z.string().optional(),
 });
 
+/** Same payload in all success paths — avoids email / subscription enumeration. */
+const SUBSCRIBE_OK = { status: 'success', message: "You're on the list. Watch your inbox." };
+const UNSUBSCRIBE_OK = { status: 'success', message: 'Preference updated.' };
+
 // POST /api/newsletter/subscribe — public
 export const subscribe = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -19,24 +23,14 @@ export const subscribe = async (req: Request, res: Response, next: NextFunction)
 
         const { email, source = 'website' } = parsed.data;
 
-        // Check if already subscribed
         const existing = await Newsletter.findOne({ email });
         if (existing) {
             if (existing.status === 'active') {
-                // Friendly — not an error
-                return res.status(200).json({
-                    status: 'success',
-                    message: "You're already on the list!",
-                    alreadySubscribed: true,
-                });
+                return res.status(200).json(SUBSCRIBE_OK);
             }
-            // Was unsubscribed — re-activate
             existing.status = 'active';
             await existing.save();
-            return res.status(200).json({
-                status: 'success',
-                message: "Welcome back — you're on the list again.",
-            });
+            return res.status(200).json(SUBSCRIBE_OK);
         }
 
         await Newsletter.create({ email, source });
@@ -45,13 +39,9 @@ export const subscribe = async (req: Request, res: Response, next: NextFunction)
             await sendNewsletterConfirmation(email);
         } catch (err: unknown) {
             console.error('[Newsletter] confirmation email failed:', err);
-            // Subscriber is saved; still return success but surface email failure in logs
         }
 
-        res.status(201).json({
-            status: 'success',
-            message: "You're on the list. Watch your inbox.",
-        });
+        res.status(200).json(SUBSCRIBE_OK);
     } catch (error) {
         next(error);
     }
@@ -104,12 +94,16 @@ export const deleteSubscriber = async (req: Request, res: Response, next: NextFu
     }
 };
 
-// GET /api/newsletter/check?email=... — check subscription status
-export const checkStatus = async (req: Request, res: Response, next: NextFunction) => {
+// GET /api/newsletter/me-status — authenticated; status only for the signed-in user's email
+export const getMyNewsletterStatus = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const email = (req.query.email as string)?.trim().toLowerCase();
-        if (!email) return res.status(400).json({ message: 'Email is required' });
-        const record = await Newsletter.findOne({ email });
+        const email = String((req as any).user?.email ?? '')
+            .trim()
+            .toLowerCase();
+        if (!email) {
+            return res.status(400).json({ message: 'Email required' });
+        }
+        const record = await Newsletter.findOne({ email }).collation({ locale: 'en', strength: 2 });
         res.status(200).json({
             subscribed: record?.status === 'active',
             status: record?.status ?? null,
@@ -127,13 +121,12 @@ export const unsubscribe = async (req: Request, res: Response, next: NextFunctio
             return next(new ValidationError(parsed.error.issues.map(e => e.message).join(', ')));
         }
         const { email } = parsed.data;
-        const record = await Newsletter.findOne({ email });
-        if (!record || record.status === 'unsubscribed') {
-            return res.status(200).json({ status: 'success', message: 'Already unsubscribed.' });
+        const record = await Newsletter.findOne({ email }).collation({ locale: 'en', strength: 2 });
+        if (record && record.status === 'active') {
+            record.status = 'unsubscribed';
+            await record.save();
         }
-        record.status = 'unsubscribed';
-        await record.save();
-        res.status(200).json({ status: 'success', message: 'You have been unsubscribed.' });
+        res.status(200).json(UNSUBSCRIBE_OK);
     } catch (error) {
         next(error);
     }

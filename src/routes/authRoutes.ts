@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { register, login, adminLogin, resendWelcome, verifyEmail, resendVerification } from '../controllers/authController';
 import { authMiddleware } from '../middleware/authMiddleware';
 import { authRateLimit } from '../middleware/security';
+import { clearAuthCookie } from '../utils/authCookie';
 
 const router = Router();
 
@@ -16,14 +17,24 @@ router.post('/resend-verification', authRateLimit, resendVerification);
 router.post('/login', authRateLimit, login);
 router.post('/admin/login', authRateLimit, adminLogin);
 
-// Authenticated user info
+// Authenticated user info (never expose password hash)
 router.get('/me', authMiddleware, (req, res) => {
-	res.json({ user: (req as any).user });
+	const u = (req as any).user;
+	res.json({
+		user: {
+			_id: u._id,
+			name: u.name,
+			email: u.email,
+			role: u.role,
+			addresses: u.addresses,
+			emailVerified: u.emailVerified,
+		},
+	});
 });
 
-// Logout (client should just delete token, but endpoint for completeness)
-router.post('/logout', authMiddleware, (_req, res) => {
-	// No server-side session to destroy for JWT, but can be extended for blacklisting
+// Clears httpOnly auth cookie (no auth required — safe clear even if JWT expired)
+router.post('/logout', (_req, res) => {
+	clearAuthCookie(res);
 	res.json({ message: 'Logged out successfully' });
 });
 
