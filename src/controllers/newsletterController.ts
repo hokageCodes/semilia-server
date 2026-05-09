@@ -41,10 +41,12 @@ export const subscribe = async (req: Request, res: Response, next: NextFunction)
 
         await Newsletter.create({ email, source });
 
-        // Send confirmation email — fire and forget, don't block response
-        sendNewsletterConfirmation(email).catch((err) =>
-            console.error('[Newsletter] confirmation email failed:', err.message)
-        );
+        try {
+            await sendNewsletterConfirmation(email);
+        } catch (err: unknown) {
+            console.error('[Newsletter] confirmation email failed:', err);
+            // Subscriber is saved; still return success but surface email failure in logs
+        }
 
         res.status(201).json({
             status: 'success',

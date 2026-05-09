@@ -17,6 +17,7 @@ import collectionRoutes from './routes/collectionRoutes';
 import newsletterRoutes from './routes/newsletterRoutes';
 import cartRoutes from './routes/cartRoutes';
 import logbookRoutes from './routes/logbookRoutes';
+import fxRateRoutes from './routes/fxRateRoutes';
 
 const app = express();
 
@@ -66,6 +67,7 @@ app.use('/api/collections', collectionRoutes);
 app.use('/api/newsletter', newsletterRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/logbook', logbookRoutes);
+app.use('/api/fx-rates', fxRateRoutes);
 
 // Error handling middleware
 app.use(errorHandler);

@@ -5,9 +5,31 @@ import Coupon from '../models/Coupon';
 import Product from '../models/Product';
 import User from '../models/User';
 import { getDeliveryFee, isValidDeliveryMode, DELIVERY_OPTIONS } from '../config/delivery';
-import { sendOrderConfirmationEmail, sendAdminOrderNotification, sendShippingFeeConfirmedEmail } from '../services/emailService';
+import {
+    sendOrderConfirmationEmail,
+    sendAdminOrderNotification,
+    sendShippingFeeConfirmedEmail,
+    sendOrderPendingPaymentEmail,
+    sendOrderStatusUpdateEmail,
+} from '../services/emailService';
 
 const CLIENT_URL = process.env.FRONTEND_URL || 'https://semilia-client.vercel.app';
+
+async function resolveCustomerContact(order: any): Promise<{ email: string; name?: string } | null> {
+    if (order.guestEmail) {
+        return { email: order.guestEmail, name: order.shippingAddress?.fullName };
+    }
+    if (order.userId) {
+        const user = await User.findById(order.userId).select('email name').lean();
+        if (user && (user as any).email) {
+            return {
+                email: (user as any).email,
+                name: order.shippingAddress?.fullName || (user as any).name,
+            };
+        }
+    }
+    return null;
+}
 
 // Admin: Get all orders with pagination + filters
 export const getAllOrders = async (req: Request, res: Response) => {
@@ -45,6 +67,9 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
         if (!order) return res.status(404).json({ message: 'Order not found' });
 
         const wasShippingFeePending = !!order.shippingFeePending;
+        const prevOrderStatus = order.orderStatus;
+        const prevPaymentStatus = order.paymentStatus;
+        const prevTracking = (order.trackingNumber || '').trim();
 
         if (orderStatus) order.orderStatus = orderStatus;
         if (paymentStatus) order.paymentStatus = paymentStatus;
@@ -60,6 +85,32 @@ export const updateOrderStatus = async (req: Request, res: Response) => {
 
         await order.save();
         res.status(200).json(order);
+
+        const nextTracking = (order.trackingNumber || '').trim();
+        const trackingChanged = trackingNumber !== undefined && nextTracking !== prevTracking;
+        const orderStatusChanged = !!(orderStatus && order.orderStatus !== prevOrderStatus);
+        const paymentChanged = !!(paymentStatus && order.paymentStatus !== prevPaymentStatus);
+        const shouldSendStatusEmail = trackingChanged || orderStatusChanged || paymentChanged;
+
+        if (shouldSendStatusEmail) {
+            resolveCustomerContact(order)
+                .then((contact) => {
+                    if (!contact?.email) return;
+                    return sendOrderStatusUpdateEmail({
+                        customerEmail: contact.email,
+                        customerName: contact.name,
+                        orderNumber: order.orderNumber,
+                        orderStatus: order.orderStatus as any,
+                        previousOrderStatus: prevOrderStatus as any,
+                        paymentStatus: order.paymentStatus as any,
+                        previousPaymentStatus: prevPaymentStatus as any,
+                        trackingNumber: order.trackingNumber,
+                        trackingUpdated: trackingChanged,
+                        trackOrderUrl: `${CLIENT_URL.replace(/\/$/, '')}/track-order`,
+                    });
+                })
+                .catch((err) => console.error('[Order] Status update email failed:', err));
+        }
 
         // If shipping fee was just confirmed, email the customer a payment link
         if (wasShippingFeePending && !order.shippingFeePending) {
@@ -210,12 +261,12 @@ export const checkoutOrder = async (req: Request, res: Response) => {
 
         // For international orders: send emails immediately at placement (no payment yet)
         if (shippingFeePending) {
-            const user = await User.findById(userId).select('email firstName').lean();
+            const user = await User.findById(userId).select('email name').lean();
             if (user) {
                 const emailData = {
                     orderId: order._id.toString(),
                     customerEmail: user.email,
-                    customerName: (order.shippingAddress as any)?.fullName || (user as any).firstName,
+                    customerName: (order.shippingAddress as any)?.fullName || (user as any).name,
                     items: order.items,
                     totalPrice: order.totalPrice,
                     shippingFee: order.shippingFee,
@@ -229,6 +280,35 @@ export const checkoutOrder = async (req: Request, res: Response) => {
                     sendOrderConfirmationEmail(emailData),
                     sendAdminOrderNotification(emailData),
                 ]).catch((err) => console.error('[Order] International placement emails failed:', err));
+            }
+        } else {
+            const user = await User.findById(userId).select('email name').lean();
+            if (user && (user as any).email) {
+                const customerName = (order.shippingAddress as any)?.fullName || (user as any).name;
+                const adminPayload = {
+                    orderId: order._id.toString(),
+                    customerEmail: (user as any).email,
+                    customerName,
+                    items: order.items,
+                    totalPrice: order.totalPrice,
+                    shippingFee: order.shippingFee,
+                    shippingFeePending: false,
+                    discount: order.discount,
+                    shippingAddress: order.shippingAddress,
+                    deliveryMode: order.deliveryMode,
+                    note: (order as any).note,
+                };
+                Promise.all([
+                    sendOrderPendingPaymentEmail({
+                        customerEmail: (user as any).email,
+                        customerName,
+                        orderNumber: order.orderNumber,
+                        totalPrice: order.totalPrice,
+                    }),
+                    sendAdminOrderNotification(adminPayload, {
+                        subject: 'New order — awaiting payment (Admin)',
+                    }),
+                ]).catch((err) => console.error('[Order] Pending payment emails failed:', err));
             }
         }
     } catch (error) {
@@ -409,6 +489,32 @@ export const guestCheckoutOrder = async (req: Request, res: Response) => {
                 sendOrderConfirmationEmail(emailData),
                 sendAdminOrderNotification(emailData),
             ]).catch((err) => console.error('[Order] Guest international placement emails failed:', err));
+        } else {
+            const customerName = (order.shippingAddress as any)?.fullName;
+            const adminPayload = {
+                orderId: order._id.toString(),
+                customerEmail: order.guestEmail!,
+                customerName,
+                items: order.items,
+                totalPrice: order.totalPrice,
+                shippingFee: order.shippingFee,
+                shippingFeePending: false,
+                discount: order.discount,
+                shippingAddress: order.shippingAddress,
+                deliveryMode: order.deliveryMode,
+                note: (order as any).note,
+            };
+            Promise.all([
+                sendOrderPendingPaymentEmail({
+                    customerEmail: order.guestEmail!,
+                    customerName,
+                    orderNumber: order.orderNumber,
+                    totalPrice: order.totalPrice,
+                }),
+                sendAdminOrderNotification(adminPayload, {
+                    subject: 'New order — awaiting payment (Admin)',
+                }),
+            ]).catch((err) => console.error('[Order] Guest pending payment emails failed:', err));
         }
     } catch (error) {
         res.status(500).json({ message: 'Error creating guest order' });

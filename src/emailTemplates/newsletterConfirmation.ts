@@ -1,4 +1,5 @@
-const LOGO_URL = `${process.env.FRONTEND_URL || 'https://semilia-client.vercel.app'}/semilia-logo-nobg.png`;
+const BASE = (process.env.FRONTEND_URL || 'https://semilia-client.vercel.app').replace(/\/$/, '');
+const LOGO_URL = `${BASE}/semilia-logo-nobg.png`;
 
 export function newsletterConfirmationTemplate(shopLink: string): string {
   return `<!DOCTYPE html>
@@ -54,8 +55,8 @@ export function newsletterConfirmationTemplate(shopLink: string): string {
           <tr>
             <td style="padding:24px 48px 36px;text-align:center;">
               <p style="margin:0 0 6px;font-family:Arial,sans-serif;font-size:10px;color:rgba(245,237,228,0.2);line-height:1.7;">
-                You&rsquo;re receiving this because you subscribed at semilia.org.<br/>
-                If this wasn&rsquo;t you, simply ignore this email.
+                You&rsquo;re receiving this because you subscribed to Semilia updates.<br/>
+                Prefer fewer emails? <a href="${BASE}/account/newsletter" style="color:#C8B560;text-decoration:none;">Manage newsletter preferences</a> in your account, or contact us at <a href="mailto:hello@semilia.org" style="color:#C8B560;text-decoration:none;">hello@semilia.org</a>.
               </p>
               <p style="margin:8px 0 0;font-family:Arial,sans-serif;font-size:10px;color:rgba(245,237,228,0.15);">
                 &copy; ${new Date().getFullYear()} Semilia by Tailorgirl Fashion. All rights reserved.

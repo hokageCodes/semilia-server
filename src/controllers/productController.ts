@@ -50,7 +50,12 @@ export const getAllProducts = async (req: Request, res: Response) => {
     try {
         const { page = 1, limit = 20, category, search, minPrice, maxPrice, isFeatured, status, sortBy, sortOrder } = req.query;
         const match: any = {};
-        if (category) match['category.main'] = category;
+        if (category) {
+            const raw = String(category).trim();
+            const main =
+                /^female$/i.test(raw) ? 'Women' : /^male$/i.test(raw) ? 'Men' : raw;
+            match['category.main'] = main;
+        }
         if (status) match.status = status;
         if (isFeatured) match.isFeatured = isFeatured === 'true';
         if (minPrice) match.price = { ...match.price, $gte: Number(minPrice) };

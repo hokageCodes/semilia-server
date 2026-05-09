@@ -1,5 +1,9 @@
 import { sendMail } from '../utils/mailer';
 import { orderConfirmationTemplate } from '../emailTemplates/orderConfirmation';
+import { orderPendingPaymentTemplate } from '../emailTemplates/orderPendingPayment';
+import { orderStatusUpdateTemplate, orderStatusUpdateSubject } from '../emailTemplates/orderStatusUpdate';
+
+const CLIENT_URL = process.env.FRONTEND_URL || 'https://semilia-client.vercel.app';
 
 // Order confirmation email
 export async function sendOrderConfirmationEmail(order: any) {
@@ -26,8 +30,40 @@ export async function sendOrderConfirmationEmail(order: any) {
   });
 }
 
+/** Domestic / guest checkout: payment still pending — nudge customer to Paystack pay page. */
+export async function sendOrderPendingPaymentEmail(opts: {
+  customerEmail: string;
+  customerName?: string;
+  orderNumber: string;
+  totalPrice: number;
+}) {
+  const base = CLIENT_URL.replace(/\/$/, '');
+  const html = orderPendingPaymentTemplate({
+    customerName: opts.customerName,
+    orderNumber: opts.orderNumber,
+    totalPrice: opts.totalPrice,
+    payUrl: `${base}/pay/${encodeURIComponent(opts.orderNumber)}`,
+    trackUrl: `${base}/track-order`,
+  });
+  await sendMail({
+    to: opts.customerEmail,
+    subject: `Complete your payment — Order #${opts.orderNumber}`,
+    html,
+  });
+}
+
+/** Customer-facing fulfilment / payment status updates (admin dashboard changes). */
+export async function sendOrderStatusUpdateEmail(
+  data: Parameters<typeof orderStatusUpdateTemplate>[0] & { customerEmail: string },
+) {
+  const { customerEmail, ...rest } = data;
+  const subject = orderStatusUpdateSubject(rest);
+  const html = orderStatusUpdateTemplate(rest);
+  await sendMail({ to: customerEmail, subject, html });
+}
+
 // Admin notification email
-export async function sendAdminOrderNotification(order: any) {
+export async function sendAdminOrderNotification(order: any, opts?: { subject?: string }) {
   const html = orderConfirmationTemplate({
     orderId: order.orderId || order._id?.toString?.(),
     customerEmail: order.customerEmail || order.email,
@@ -45,7 +81,7 @@ export async function sendAdminOrderNotification(order: any) {
   });
   await sendMail({
     to: process.env.ADMIN_EMAIL || '',
-    subject: 'New Order Received – Semilia',
+    subject: opts?.subject ?? 'New Order Received – Semilia',
     html,
   });
 }
