@@ -6,6 +6,12 @@ import { sendWelcomeEmail, sendVerificationEmail } from '../utils/mailer';
 import { userRegistrationSchema, userLoginSchema } from '../utils/validators';
 import { ValidationError, CustomError } from '../utils/CustomError';
 
+function logAuthEmailFailure(label: string) {
+    return (err: unknown) => {
+        console.error(`[Auth] ${label}:`, err instanceof Error ? err.message : err);
+    };
+}
+
 // POST /api/auth/register
 export const register = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -15,7 +21,9 @@ export const register = async (req: Request, res: Response, next: NextFunction) 
         }
         const { user, code } = await registerUser(parsed.data);
         // Send verification code (non-blocking)
-        sendVerificationEmail(user.email, user.name || '', code).catch(console.error);
+        sendVerificationEmail(user.email, user.name || '', code).catch(
+            logAuthEmailFailure('Verification email failed'),
+        );
         res.status(201).json({
             status: 'success',
             message: 'Account created. Check your email for a verification code.',
@@ -55,7 +63,7 @@ export const verifyEmail = async (req: Request, res: Response, next: NextFunctio
         await user.save();
 
         // Send welcome email
-        sendWelcomeEmail(user.email, user.name || '').catch(console.error);
+        sendWelcomeEmail(user.email, user.name || '').catch(logAuthEmailFailure('Welcome email failed'));
 
         // Return token so the client can auto-login
         const secret = process.env.JWT_SECRET!;
@@ -97,7 +105,9 @@ export const resendVerification = async (req: Request, res: Response, next: Next
         user.emailVerificationExpiry = new Date(Date.now() + 15 * 60 * 1000);
         await user.save();
 
-        sendVerificationEmail(user.email, user.name || '', code).catch(console.error);
+        sendVerificationEmail(user.email, user.name || '', code).catch(
+            logAuthEmailFailure('Verification email failed (resend)'),
+        );
         res.status(200).json(GENERIC_OK);
     } catch (error) {
         next(error);

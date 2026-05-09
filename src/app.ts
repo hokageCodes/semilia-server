@@ -1,3 +1,4 @@
+import './config/environment';
 import express, { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
@@ -47,11 +48,16 @@ app.use(async (_req: Request, res: Response, next: NextFunction) => {
 
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
+  const emailFrom = process.env.EMAIL_FROM?.trim();
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
     env: process.env.NODE_ENV ?? 'development',
     db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    email: {
+      resendApiKeyConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
+      fromAddress: emailFrom || 'Semilia <onboarding@resend.dev>',
+    },
   });
 });
 

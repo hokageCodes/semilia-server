@@ -9,6 +9,14 @@ connectDB()
   .then(() => {
     app.listen(port, () => {
       console.log(`Server is running on http://localhost:${port}`);
+      const keyOk = Boolean(process.env.RESEND_API_KEY?.trim());
+      const fromSet = Boolean(process.env.EMAIL_FROM?.trim());
+      console.log(
+        `[Email] RESEND_API_KEY: ${keyOk ? 'configured' : 'MISSING — OTP and transactional mail will fail'}`,
+      );
+      console.log(
+        `[Email] EMAIL_FROM: ${fromSet ? process.env.EMAIL_FROM!.trim() : 'not set — using onboarding@resend.dev (use your verified domain in production)'}`,
+      );
     });
   })
   .catch((err) => {

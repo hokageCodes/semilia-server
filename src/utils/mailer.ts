@@ -3,14 +3,32 @@ import { welcomeEmailTemplate } from '../emailTemplates/welcome';
 import { newsletterConfirmationTemplate } from '../emailTemplates/newsletterConfirmation';
 import { verificationEmailTemplate } from '../emailTemplates/verification';
 
-const FROM = process.env.EMAIL_FROM || 'Semilia <onboarding@resend.dev>';
+/** Read at send time so dotenv / platform env is always applied (not module-load order). */
+function resolveDefaultFrom(): string {
+    const raw = process.env.EMAIL_FROM?.trim();
+    return raw || 'Semilia <onboarding@resend.dev>';
+}
 
 function getResend(): Resend {
-    const key = process.env.RESEND_API_KEY;
+    const key = process.env.RESEND_API_KEY?.trim();
     if (!key) {
         throw new Error('RESEND_API_KEY is not set — cannot send email.');
     }
     return new Resend(key);
+}
+
+function logResendFailure(
+    error: { message?: string; name?: string },
+    context: { to: string; subject: string; from: string },
+) {
+    let hint = '';
+    if (error.name === 'invalid_from_address') {
+        hint =
+            ' Use EMAIL_FROM with an address on your verified Resend domain (e.g. Semilia <noreply@yourdomain.com>).';
+    } else if (error.name === 'missing_api_key' || error.name === 'invalid_api_Key') {
+        hint = ' Set RESEND_API_KEY on this API server (same host that handles /api/auth/register).';
+    }
+    console.error('[Resend] Send failed:', error.name, error.message, context, hint);
 }
 
 /** All transactional mail goes through Resend only (no Nodemailer / SMTP). */
@@ -28,23 +46,27 @@ export async function sendMail({
     from?: string;
     attachments?: unknown[];
 }) {
+    const recipient = String(to).trim();
+    if (!recipient) {
+        throw new Error('sendMail: recipient is empty');
+    }
+
     const resend = getResend();
+    const fromAddr = (from ?? resolveDefaultFrom()).trim();
     const { data, error } = await resend.emails.send({
-        from: from || FROM,
-        to,
+        from: fromAddr,
+        to: recipient,
         subject,
         html,
         text,
     });
 
     if (error) {
-        console.error('[Resend] Send failed:', error.message, { to, subject });
-        throw new Error(`Resend error: ${error.message}`);
+        logResendFailure(error, { to: recipient, subject, from: fromAddr });
+        throw new Error(`Resend error (${error.name}): ${error.message}`);
     }
 
-    if (process.env.NODE_ENV !== 'production') {
-        console.log('[Resend] Email queued:', { to, subject, id: data?.id });
-    }
+    console.log('[Resend] Sent:', { to: recipient, subject, id: data?.id });
 }
 
 export async function sendNewsletterConfirmation(to: string, link?: string) {
