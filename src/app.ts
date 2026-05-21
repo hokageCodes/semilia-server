@@ -1,4 +1,5 @@
 import './config/environment';
+import './config/cloudinary';
 import { assertProductionSecrets } from './config/environment';
 
 assertProductionSecrets();

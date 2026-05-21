@@ -8,7 +8,7 @@ import {
 } from '../controllers/productController';
 import { authMiddleware, adminMiddleware } from '../middleware/authMiddleware';
 import { validateProduct } from '../utils/validators';
-import { upload, uploadToCloudinary } from '../middleware/imageUpload';
+import { upload, uploadToCloudinary, uploadFileToCloudinary } from '../middleware/imageUpload';
 import { createReview, getProductReviews, deleteReview } from '../controllers/reviewController';
 
 const router = Router();
@@ -20,24 +20,22 @@ router.post('/upload-image', authMiddleware, adminMiddleware, upload.single('ima
 });
 
 // Secure, validated, optimized multiple image upload
-router.post('/upload-images', authMiddleware, adminMiddleware, upload.array('images', 5), async (req, res, next) => {
-    const files = (req as any).files;
-    if (!files || !Array.isArray(files)) {
+router.post('/upload-images', authMiddleware, adminMiddleware, upload.array('images', 5), async (req, res) => {
+    const files = req.files as Express.Multer.File[] | undefined;
+    if (!files?.length) {
         return res.status(400).json({ message: 'No files uploaded' });
     }
-    const results: any[] = [];
-    for (const file of files) {
-        await new Promise((resolve, reject) => {
-            // Use uploadToCloudinary for each file
-            const fakeReq = { ...req, file };
-            uploadToCloudinary(fakeReq as any, res, (err: any) => {
-                if (err) return reject(err);
-                results.push({ url: (fakeReq as any).cloudinaryUrl, public_id: (fakeReq as any).cloudinaryPublicId });
-                resolve(null);
-            });
-        });
+    try {
+        const images = await Promise.all(
+            files.map(async (file) => {
+                const { url, public_id } = await uploadFileToCloudinary(file);
+                return { url, public_id };
+            }),
+        );
+        res.json({ images });
+    } catch {
+        res.status(500).json({ message: 'Cloudinary upload failed' });
     }
-    res.json({ images: results });
 });
 
 // Product reviews
