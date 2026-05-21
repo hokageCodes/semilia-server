@@ -169,14 +169,15 @@ export const adminLogin = async (req: Request, res: Response, next: NextFunction
         }
         const { email, password } = parsed.data;
         const { token, user } = await loginUser(email, password);
-        if (user.role !== 'admin') {
+        if (String(user.role ?? '').trim().toLowerCase() !== 'admin') {
             return res.status(403).json({ message: 'Access denied. Admins only.' });
         }
         setAuthCookie(res, token);
         res.status(200).json({
             status: 'success',
             message: 'Login successful',
-            ...(shouldIncludeJwtInResponseBody() && { token }),
+            token,
+            accessToken: token,
             user: { _id: user._id, name: user.name, email: user.email, role: user.role },
         });
     } catch (error) {

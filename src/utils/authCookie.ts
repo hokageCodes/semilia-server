@@ -30,7 +30,8 @@ export function clearAuthCookie(res: Response): void {
   });
 }
 
-/** In production, JWT is only in httpOnly cookie (mitigates XSS token theft). Dev may also return token in JSON for cross-origin local testing. */
+/** Store login/register: cookie-only in production. Admin login always returns token in JSON (see authController). */
 export function shouldIncludeJwtInResponseBody(): boolean {
+  if (process.env.AUTH_OMIT_JWT_BODY === 'true') return false;
   return process.env.NODE_ENV !== 'production';
 }
