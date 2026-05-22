@@ -4,7 +4,8 @@ import {
     getProductById, 
     updateProduct, 
     deleteProduct, 
-    getAllProducts, 
+    getAllProducts,
+    getAdminProducts,
 } from '../controllers/productController';
 import { authMiddleware, adminMiddleware } from '../middleware/authMiddleware';
 import { validateProduct } from '../utils/validators';
@@ -42,6 +43,9 @@ router.post('/upload-images', authMiddleware, adminMiddleware, upload.array('ima
 router.post('/:id/reviews', authMiddleware, createReview);
 router.get('/:id/reviews', getProductReviews);
 router.delete('/:id/reviews/:reviewId', authMiddleware, deleteReview);
+
+// Admin list (before /:id)
+router.get('/admin/all', authMiddleware, adminMiddleware, getAdminProducts);
 
 // Admin/shop owner only CRUD
 router.post('/', authMiddleware, adminMiddleware, validateProduct, createProduct);

@@ -81,16 +81,23 @@ export const getAllCustomers = async (req: Request, res: Response) => {
         }
         const safeLimit = Math.min(Number(limit), 100);
         const skip = (Number(page) - 1) * safeLimit;
-        const [customers, total] = await Promise.all([
+        const [customers, total, usersCount, adminsCount] = await Promise.all([
             User.find(match).select('-password').sort({ createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
             User.countDocuments(match),
+            User.countDocuments({ role: 'user' }),
+            User.countDocuments({ role: 'admin' }),
         ]);
         res.status(200).json({
             customers,
             page: Number(page),
             limit: safeLimit,
             total,
-            totalPages: Math.ceil(total / safeLimit),
+            totalPages: Math.ceil(total / safeLimit) || 1,
+            stats: {
+                total: usersCount + adminsCount,
+                users: usersCount,
+                admins: adminsCount,
+            },
         });
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving customers' });

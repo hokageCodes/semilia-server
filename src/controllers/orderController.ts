@@ -42,17 +42,28 @@ export const getAllOrders = async (req: Request, res: Response) => {
 
         const safeLimit = Math.min(Number(limit), 100);
         const skip = (Number(page) - 1) * safeLimit;
-        const [orders, total] = await Promise.all([
+        const [orders, total, paidCount, pendingPaymentCount, processingCount] = await Promise.all([
             Order.find(match).sort({ createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
             Order.countDocuments(match),
+            Order.countDocuments({ paymentStatus: 'paid' }),
+            Order.countDocuments({ paymentStatus: 'pending' }),
+            Order.countDocuments({ orderStatus: 'processing' }),
         ]);
+
+        const allOrders = await Order.countDocuments();
 
         res.status(200).json({
             orders,
             page: Number(page),
             limit: safeLimit,
             total,
-            totalPages: Math.ceil(total / safeLimit),
+            totalPages: Math.ceil(total / safeLimit) || 1,
+            stats: {
+                total: allOrders,
+                paid: paidCount,
+                pendingPayment: pendingPaymentCount,
+                processing: processingCount,
+            },
         });
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving orders' });

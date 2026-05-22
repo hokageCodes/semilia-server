@@ -62,13 +62,15 @@ export const getAllSubscribers = async (req: Request, res: Response, next: NextF
         }
         if (status === 'active' || status === 'unsubscribed') filter.status = status;
 
-        const [subscribers, total] = await Promise.all([
+        const [subscribers, total, activeCount, unsubscribedCount] = await Promise.all([
             Newsletter.find(filter)
                 .sort({ createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
                 .lean(),
             Newsletter.countDocuments(filter),
+            Newsletter.countDocuments({ status: 'active' }),
+            Newsletter.countDocuments({ status: 'unsubscribed' }),
         ]);
 
         res.status(200).json({
@@ -76,7 +78,12 @@ export const getAllSubscribers = async (req: Request, res: Response, next: NextF
             page,
             limit,
             total,
-            totalPages: Math.ceil(total / limit),
+            totalPages: Math.ceil(total / limit) || 1,
+            stats: {
+                active: activeCount,
+                unsubscribed: unsubscribedCount,
+                total: activeCount + unsubscribedCount,
+            },
         });
     } catch (error) {
         next(error);

@@ -23,11 +23,40 @@ export const getActiveEntries = async (_req: Request, res: Response) => {
     }
 };
 
-// Admin — returns all entries
-export const getAllEntries = async (_req: Request, res: Response) => {
+// Admin — paginated list with optional filters
+export const getAllEntries = async (req: Request, res: Response) => {
     try {
-        const entries = await Logbook.find().sort({ order: 1, createdAt: -1 });
-        res.status(200).json(entries);
+        const { page = 1, limit = 10, status, search } = req.query;
+        const match: Record<string, unknown> = {};
+        if (status === 'active') match.isActive = true;
+        if (status === 'inactive') match.isActive = false;
+        if (typeof search === 'string' && search.trim()) {
+            match.caption = { $regex: search.trim(), $options: 'i' };
+        }
+
+        const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 100);
+        const skip = (Math.max(Number(page) || 1, 1) - 1) * safeLimit;
+
+        const [entries, total, activeCount, inactiveCount, allTotal] = await Promise.all([
+            Logbook.find(match).sort({ order: 1, createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
+            Logbook.countDocuments(match),
+            Logbook.countDocuments({ isActive: true }),
+            Logbook.countDocuments({ isActive: false }),
+            Logbook.countDocuments(),
+        ]);
+
+        res.status(200).json({
+            entries,
+            page: Number(page) || 1,
+            limit: safeLimit,
+            total,
+            totalPages: Math.ceil(total / safeLimit) || 1,
+            stats: {
+                total: allTotal,
+                active: activeCount,
+                inactive: inactiveCount,
+            },
+        });
     } catch {
         res.status(500).json({ message: 'Error fetching logbook entries' });
     }

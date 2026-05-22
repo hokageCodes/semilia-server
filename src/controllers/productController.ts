@@ -56,7 +56,70 @@ export const getAllProducts = async (req: Request, res: Response) => {
             page: Number(page),
             limit: safeLimit,
             total,
-            totalPages: Math.ceil(total / safeLimit),
+            totalPages: Math.ceil(total / safeLimit) || 1,
+        });
+    } catch (error) {
+        res.status(500).json({ message: 'Error retrieving products' });
+    }
+};
+
+function categoryMainFilter(category: unknown): Record<string, string> | null {
+    if (!category || typeof category !== 'string') return null;
+    const raw = category.trim();
+    const main = /^female$/i.test(raw) ? 'Women' : /^male$/i.test(raw) ? 'Men' : raw;
+    return { 'category.main': main };
+}
+
+// Admin — paginated catalogue with stats
+export const getAdminProducts = async (req: Request, res: Response) => {
+    try {
+        const { page = 1, limit = 10, category, search, status } = req.query;
+        const match: Record<string, unknown> = {};
+        const catFilter = categoryMainFilter(category);
+        if (catFilter) Object.assign(match, catFilter);
+        if (status) match.status = status;
+        if (typeof search === 'string' && search.trim()) {
+            const q = search.trim();
+            match.$or = [
+                { name: { $regex: q, $options: 'i' } },
+                { description: { $regex: q, $options: 'i' } },
+                { brand: { $regex: q, $options: 'i' } },
+                { tags: { $regex: q, $options: 'i' } },
+            ];
+        }
+
+        const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 100);
+        const skip = (Math.max(Number(page) || 1, 1) - 1) * safeLimit;
+
+        const pipeline: Record<string, unknown>[] = [
+            { $match: match },
+            { $sort: { createdAt: -1 } },
+            { $skip: skip },
+            { $limit: safeLimit },
+            { $project: { __v: 0 } },
+        ];
+
+        const [products, total, allTotal, activeCount, draftCount, soldOutCount] = await Promise.all([
+            Product.aggregate(pipeline),
+            Product.countDocuments(match),
+            Product.countDocuments(),
+            Product.countDocuments({ status: 'active' }),
+            Product.countDocuments({ status: 'draft' }),
+            Product.countDocuments({ soldOut: true }),
+        ]);
+
+        res.status(200).json({
+            products,
+            page: Number(page) || 1,
+            limit: safeLimit,
+            total,
+            totalPages: Math.ceil(total / safeLimit) || 1,
+            stats: {
+                total: allTotal,
+                active: activeCount,
+                draft: draftCount,
+                soldOut: soldOutCount,
+            },
         });
     } catch (error) {
         res.status(500).json({ message: 'Error retrieving products' });
