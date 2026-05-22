@@ -87,6 +87,14 @@ semilia
    npm start
    ```
 
+## Production (Vercel)
+
+**CORS:** `FRONTEND_URL=https://semilia.org` (no trailing slash).
+
+**Cloudinary:** `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` from [console.cloudinary.com](https://console.cloudinary.com) → API Keys. If upload fails with “rejected the API key”, rotate keys in Cloudinary, update Vercel, redeploy. `/api/health` shows `cloudinary.configured` when vars exist (not whether keys are valid).
+
+**Admin login:** always returns `token` in JSON; do not set `AUTH_OMIT_JWT_BODY=true`.
+
 ## Contributing
 
 Contributions are welcome! Please open an issue or submit a pull request for any enhancements or bug fixes.
