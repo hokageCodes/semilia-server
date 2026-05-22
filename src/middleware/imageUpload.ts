@@ -19,13 +19,29 @@ export const upload = multer({
   limits: { fileSize: maxSize },
 });
 
+/** Minimal upload — eager transforms can fail on some Cloudinary plans/accounts. */
 const uploadOptions = {
   folder: 'semilia/products',
   resource_type: 'image' as const,
-  transformation: [
-    { width: 800, height: 800, crop: 'limit', quality: 'auto', fetch_format: 'auto' },
-  ],
 };
+
+function mapCloudinaryError(error: unknown): { message: string; status: number } {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (/invalid api_key|unknown api key|401|unauthorized/i.test(msg)) {
+    return {
+      status: 502,
+      message:
+        'Cloudinary rejected the API key. In console.cloudinary.com → API Keys, copy the current key/secret/cloud name into Vercel (semilia-server env vars), then redeploy.',
+    };
+  }
+  if (/invalid signature|api_secret/i.test(msg)) {
+    return {
+      status: 502,
+      message: 'Cloudinary rejected the API secret. Update CLOUDINARY_API_SECRET on Vercel from the dashboard, then redeploy.',
+    };
+  }
+  return { status: 500, message: 'Cloudinary upload failed' };
+}
 
 /** Buffer upload — reliable on Vercel serverless (stream callbacks can fail silently). */
 async function uploadBufferToCloudinary(buffer: Buffer, mimetype: string) {
@@ -53,7 +69,8 @@ export const uploadToCloudinary = async (req: Request, res: Response, next: Next
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error('[Cloudinary] upload failed:', detail);
-    return res.status(500).json({ message: 'Cloudinary upload failed' });
+    const mapped = mapCloudinaryError(error);
+    return res.status(mapped.status).json({ message: mapped.message });
   }
 };
 

@@ -1,5 +1,6 @@
 import './config/environment';
 import './config/cloudinary';
+import { isCloudinaryConfigured } from './config/cloudinary';
 import { assertProductionSecrets } from './config/environment';
 
 assertProductionSecrets();
@@ -63,6 +64,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
     status: 'ok',
     timestamp: new Date().toISOString(),
     db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    cloudinary: { configured: isCloudinaryConfigured() },
   };
   if (isProd) {
     return res.json(base);
